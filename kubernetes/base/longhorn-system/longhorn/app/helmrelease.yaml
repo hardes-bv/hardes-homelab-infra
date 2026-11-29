@@ -6,7 +6,7 @@ metadata:
 spec:
   chart:
     spec:
-      chart: longhorn
+      chart: *app
       sourceRef:
         kind: HelmRepository
         name: *app
