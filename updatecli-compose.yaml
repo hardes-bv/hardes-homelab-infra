@@ -68,6 +68,14 @@ policies:
       - updatecli/values.d/tuppr.yaml
       - updatecli/values.d/scm.yaml
 
+  - name: Test upgrade Longhorn
+    id: test-upgrade-longhorn
+    config:
+      - updatecli/updatecli.d/test-upgrade.yaml
+    values:
+      - updatecli/values.d/longhorn.yaml
+      - updatecli/values.d/scm.yaml
+
   - name: Test upgrade kubernetes
     id: test-upgrade-kubernetes
     config:
@@ -141,6 +149,14 @@ policies:
       - updatecli/updatecli.d/promote-version.yaml
     values:
       - updatecli/values.d/tuppr.yaml
+      - updatecli/values.d/scm.yaml
+
+  - name: Promote Longhorn version
+    id: promote-longhorn
+    config:
+      - updatecli/updatecli.d/promote-version.yaml
+    values:
+      - updatecli/values.d/longhorn.yaml
       - updatecli/values.d/scm.yaml
 
   - name: Promote kubernetes version

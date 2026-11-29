@@ -1,0 +1,11 @@
+package:
+  name: longhorn
+from:
+  helmchart:
+    url: https://charts.longhorn.io
+    name: longhorn
+  stripVersionPrefix: false
+to:
+  yaml:
+    file: longhorn-system/longhorn/longhorn-version.yaml
+    key: "$.spec.chart.spec.version"
