@@ -57,8 +57,6 @@ graph TD;
   ns: cert-manager`"];
       trustmanager["`**trust-manager**
   ns: cert-manager`"];
-      cnpg["`**cloudnative-pg**
-  ns: cnpg-system`"];
       gatewayapi["`**gateway-api**
   ns: kube-system`"];
       cilium["`**cilium**
@@ -76,6 +74,8 @@ graph TD;
     subgraph Kustomize
       podinfo["`**name: podinfo**
   ns: default`"];
+      cnpg["`**cloudnative-pg**
+  ns: cnpg-system`"];
       longhorn["`**longhorn**
   ns: longhorn-system`"];
       storageclasses["`**longhorn-storage-classes**
