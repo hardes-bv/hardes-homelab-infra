@@ -67,6 +67,8 @@ graph TD;
   ns: kube-system`"];
       unifidns["`**external-dns-unifi**
   ns: network`"];
+      fluxoperator["`**flux-operator**
+  ns: flux-system`"];
     end
 
     subgraph Kustomize
@@ -91,11 +93,15 @@ graph TD;
   onepasswordsdkhardes-->externalsecrets;
   scalewaywebhook-->certmanager;
   trustmanager-->certmanager
-  cilium-->gatewayapi
+  cilium-->gatewayapi;
   ciliumnetworkconfig-->cilium;
-  longhorn-->certmanager
+  longhorn-->certmanager;
+  longhorn-->ciliumnetworkconfig;
   storageclasses-->longhorn;
   unifidns-->onepasswordsdkhardes;
   podinfo-->scalewaywebhook;
   tupprupgrade-->tuppr;
+  fluxoperator-->ciliumnetworkconfig;
+  podinfo-->ciliumnetworkconfig;
+  headlamp-->ciliumnetworkconfig;
 ```
