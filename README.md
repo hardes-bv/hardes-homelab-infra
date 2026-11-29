@@ -63,8 +63,6 @@ graph TD;
   ns: kube-system`"];
       ciliumnetworkconfig["`**cilium-network-config**
   ns: kube-system`"];
-      headlamp["`**headlamp**
-  ns: kube-system`"];
       spegel["`**spegel**
   ns: kube-system`"];
       unifidns["`**external-dns-unifi**
@@ -74,6 +72,8 @@ graph TD;
     subgraph Kustomize
       podinfo["`**name: podinfo**
   ns: default`"];
+      headlamp["`**headlamp**
+  ns: kube-system`"];
       cnpg["`**cloudnative-pg**
   ns: cnpg-system`"];
       longhorn["`**longhorn**

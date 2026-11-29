@@ -59,6 +59,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/rack8s/cnpg-system/cloudnative-pg/**"
           to: "@artifact/rack8s/"
+    # Headlamp deployment
+    - name: headlamp
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/kube-system/headlamp/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/rack8s/kube-system/headlamp/**"
+          to: "@artifact/rack8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo

@@ -1,0 +1,26 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: headlamp
+  namespace: kube-system
+spec:
+  parentRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: services
+    namespace: kube-system
+  listeners:
+    - name: http
+      hostname: headlamp.${cluster_domain}
+      protocol: HTTP
+      port: 80
+    - name: https
+      hostname: headlamp.${cluster_domain}
+      protocol: HTTPS
+      port: 443
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            group: ""
+            name: headlamp-tls
