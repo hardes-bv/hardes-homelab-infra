@@ -35,6 +35,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/rack8s/system-upgrade/tuppr-upgrades/**"
           to: "@artifact/rack8s/"
+    # Longhorn Storageclasses deployment
+    - name: longhorn-storageclasses
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/longhorn-system/storageclasses/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/rack8s/longhorn-system/storageclasses/**"
+          to: "@artifact/rack8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo
