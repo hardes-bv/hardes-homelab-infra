@@ -1,0 +1,10 @@
+package:
+  name: cloudnative-pg
+from:
+  dockerimage:
+    image: ghcr.io/cloudnative-pg/charts/cloudnative-pg
+  stripVersionPrefix: false
+to:
+  yaml:
+    file: cnpg-system/cloudnative-pg/cloudnative-pg-ocirepository.yaml
+    key: "$.spec.ref.tag"

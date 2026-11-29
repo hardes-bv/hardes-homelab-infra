@@ -76,6 +76,14 @@ policies:
       - updatecli/values.d/longhorn.yaml
       - updatecli/values.d/scm.yaml
 
+  - name: Test upgrade Cloudnative-PG
+    id: test-upgrade-cloudnative-pg
+    config:
+      - updatecli/updatecli.d/test-upgrade.yaml
+    values:
+      - updatecli/values.d/cloudnative-pg.yaml
+      - updatecli/values.d/scm.yaml
+
   - name: Test upgrade kubernetes
     id: test-upgrade-kubernetes
     config:
@@ -149,6 +157,14 @@ policies:
       - updatecli/updatecli.d/promote-version.yaml
     values:
       - updatecli/values.d/tuppr.yaml
+      - updatecli/values.d/scm.yaml
+
+  - name: Promote Cloudnative-PG version
+    id: promote-cloudnative-pg
+    config:
+      - updatecli/updatecli.d/promote-version.yaml
+    values:
+      - updatecli/values.d/cloudnative-pg.yaml
       - updatecli/values.d/scm.yaml
 
   - name: Promote Longhorn version
