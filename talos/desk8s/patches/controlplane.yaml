@@ -119,13 +119,13 @@ kind: KubeEtcdEncryptionConfig
 # encrypted secrets keep decrypting.
 config:
   resources:
-    - providers:
+    - resources:
+        - secrets
+      providers:
         - secretbox:
             keys:
               - name: key2
                 secret: 1ABKVRwl0KNhENYv5rpbKymBprGUom7IeMqCr2ePEN4=
-          resources:
-            - secrets
 ---
 apiVersion: v1alpha1
 kind: KubeAPIServerConfig
