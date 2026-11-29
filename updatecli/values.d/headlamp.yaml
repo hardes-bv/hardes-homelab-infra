@@ -1,0 +1,11 @@
+package:
+  name: headlamp
+from:
+  helmchart:
+    url: https://kubernetes-sigs.github.io/headlamp/
+    name: headlamp
+  stripVersionPrefix: false
+to:
+  yaml:
+    file: kube-system/headlamp/headlamp-version.yaml
+    key: "$.spec.chart.spec.version"

@@ -84,6 +84,14 @@ policies:
       - updatecli/values.d/cloudnative-pg.yaml
       - updatecli/values.d/scm.yaml
 
+  - name: Test upgrade Headlamp
+    id: test-upgrade-headlamp
+    config:
+      - updatecli/updatecli.d/test-upgrade.yaml
+    values:
+      - updatecli/values.d/headlamp.yaml
+      - updatecli/values.d/scm.yaml
+
   - name: Test upgrade kubernetes
     id: test-upgrade-kubernetes
     config:
@@ -173,6 +181,14 @@ policies:
       - updatecli/updatecli.d/promote-version.yaml
     values:
       - updatecli/values.d/longhorn.yaml
+      - updatecli/values.d/scm.yaml
+
+  - name: Promote Headlamp version
+    id: promote-headlamp
+    config:
+      - updatecli/updatecli.d/promote-version.yaml
+    values:
+      - updatecli/values.d/headlamp.yaml
       - updatecli/values.d/scm.yaml
 
   - name: Promote kubernetes version
