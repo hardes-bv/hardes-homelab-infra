@@ -7,5 +7,4 @@ resources:
   - ./cilium-inputs.yaml
   - ./cilium-network-config-inputs.yaml
   - ./gateway-api-inputs.yaml
-  - ./headlamp-inputs.yaml
   - ./spegel-inputs.yaml
