@@ -35,6 +35,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/system-upgrade/tuppr-upgrades/**"
           to: "@artifact/desk8s/"
+    # Longhorn deployment
+    - name: longhorn
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/longhorn-system/longhorn/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/longhorn-system/longhorn/**"
+          to: "@artifact/desk8s/"
     # Longhorn Storageclasses deployment
     - name: longhorn-storageclasses
       originRevision: "@monorepo"

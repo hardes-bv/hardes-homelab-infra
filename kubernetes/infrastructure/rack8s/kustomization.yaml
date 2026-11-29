@@ -10,5 +10,4 @@ resources:
   - ./external-secrets
   - ./cert-manager
   - network/unifi-dns-inputs.yaml
-  - longhorn-system/ks.yaml
   - cnpg-system/ks.yaml

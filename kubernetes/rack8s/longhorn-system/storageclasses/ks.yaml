@@ -5,8 +5,8 @@ metadata:
   name: storageclasses
   namespace: longhorn-system
 spec:
-  # dependsOn:
-  #   - name: tuppr
+  dependsOn:
+    - name: longhorn
   interval: 1h
   retryInterval: 2m
   timeout: 5m
