@@ -69,8 +69,6 @@ graph TD;
   ns: kube-system`"];
       spegel["`**spegel**
   ns: kube-system`"];
-      longhorn["`**longhorn**
-  ns: longhorn-system`"];
       unifidns["`**external-dns-unifi**
   ns: network`"];
     end
@@ -78,6 +76,8 @@ graph TD;
     subgraph Kustomize
       podinfo["`**name: podinfo**
   ns: default`"];
+      longhorn["`**longhorn**
+  ns: longhorn-system`"];
       storageclasses["`**longhorn-storage-classes**
   ns: longhorn-system`"];
       tuppr["`**tuppr**

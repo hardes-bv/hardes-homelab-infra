@@ -5,7 +5,8 @@ kind: Kustomization
 namespace: longhorn-system
 
 components:
-  - ../../components/desk8s
+  - ../../components/rack8s
 
 resources:
+  - ./longhorn/ks.yaml
   - ./storageclasses/ks.yaml
