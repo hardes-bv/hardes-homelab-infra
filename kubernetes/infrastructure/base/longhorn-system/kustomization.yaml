@@ -8,4 +8,3 @@ resources:
   - ./namespace.yaml
   - ./longhorn.yaml
   - ./storageclasses.yaml
-  # - ./tuppr-healthchecks.yaml

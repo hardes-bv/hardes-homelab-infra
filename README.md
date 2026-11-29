@@ -45,11 +45,6 @@ their dependencies.
 
 ```mermaid
 graph TD;
-  subgraph Applications
-    podinfo["`**name: podinfo**
-ns: default`"];
-  end
-  
   subgraph Services
     subgraph ResourceSet
       externalsecrets["`**external-secrets**
@@ -83,6 +78,8 @@ ns: default`"];
     end
 
     subgraph Kustomize
+      podinfo["`**name: podinfo**
+  ns: default`"];
       tuppr["`**tuppr**
   ns: system-upgrade`"];
       tupprupgrade["`**tuppr-upgrade**
