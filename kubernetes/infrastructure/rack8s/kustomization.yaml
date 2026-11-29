@@ -10,4 +10,3 @@ resources:
   - ./external-secrets
   - ./cert-manager
   - network/unifi-dns-inputs.yaml
-  - cnpg-system/ks.yaml

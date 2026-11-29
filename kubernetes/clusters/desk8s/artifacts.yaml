@@ -51,6 +51,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/longhorn-system/storageclasses/**"
           to: "@artifact/desk8s/"
+    # Cloudnative-PG deployment
+    - name: cloudnative-pg
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/cnpg-system/cloudnative-pg/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/cnpg-system/cloudnative-pg/**"
+          to: "@artifact/desk8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo

@@ -10,8 +10,8 @@ spec:
   timeout: 5m
   sourceRef:
     kind: ExternalArtifact
-    name: infrastructure
+    name: cloudnative-pg
     namespace: flux-system
-  path: ./desk8s/cnpg-system
+  path: ./desk8s
   prune: true
   wait: true
