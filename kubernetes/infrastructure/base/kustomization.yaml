@@ -5,7 +5,6 @@ kind: Kustomization
 
 resources:
   - ./kube-system
-  - ./flux-system
   - ./cert-manager
   - ./network
   # - ./security

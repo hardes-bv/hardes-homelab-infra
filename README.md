@@ -67,8 +67,6 @@ graph TD;
   ns: kube-system`"];
       unifidns["`**external-dns-unifi**
   ns: network`"];
-      fluxoperator["`**flux-operator**
-  ns: flux-system`"];
     end
 
     subgraph Kustomize
@@ -86,6 +84,8 @@ graph TD;
   ns: system-upgrade`"];
       tupprupgrade["`**tuppr-upgrade**
   ns: system-upgrade`"];
+      fluxoperator["`**flux-operator**
+  ns: flux-system`"];
     end
   end
 
