@@ -25,12 +25,12 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: flux-operator-http-redirect
-  namespace: *ns
+  namespace: &ns flux-system
 spec:
   parentRefs:
     - group: gateway.networking.k8s.io
       kind: ListenerSet
-      name: *app
+      name: flux-operator-route
       namespace: *ns
       sectionName: http
   hostnames:
