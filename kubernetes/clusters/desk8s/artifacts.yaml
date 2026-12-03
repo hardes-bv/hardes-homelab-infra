@@ -67,6 +67,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/kube-system/headlamp/**"
           to: "@artifact/desk8s/"
+    # Flux Operator (UI) deployment
+    - name: flux-operator-route
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/flux-system/flux-operator/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/flux-system/flux-operator/**"
+          to: "@artifact/desk8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo

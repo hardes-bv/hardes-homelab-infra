@@ -1,0 +1,26 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: &app flux-operator-route
+  namespace: &ns flux-system
+spec:
+  dependsOn:
+    # TODO: narrow to the Flux Kustomization that will contain Gateway `services`
+    - name: infrastructure
+      namespace: *ns
+  interval: 1h
+  retryInterval: 2m
+  timeout: 5m
+  sourceRef:
+    kind: ExternalArtifact
+    name: *app
+    namespace: *ns
+  path: ./desk8s
+  prune: true
+  wait: true
+  postBuild:
+    substituteStrategy: Always
+    substituteFrom:
+      - kind: ConfigMap
+        name: flux-runtime-info

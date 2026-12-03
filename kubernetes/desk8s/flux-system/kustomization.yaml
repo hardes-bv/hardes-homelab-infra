@@ -5,4 +5,4 @@ kind: Kustomization
 namespace: flux-system
 
 resources:
-  - flux-operator.yaml
+  - ./flux-operator/ks.yaml
