@@ -5,6 +5,5 @@ kind: Kustomization
 
 resources:
   - ./cilium-inputs.yaml
-  - ./cilium-network-config-inputs.yaml
   - ./gateway-api-inputs.yaml
   - ./spegel-inputs.yaml

@@ -8,4 +8,5 @@ components:
   - ../../components/desk8s
 
 resources:
+  - ./cilium-network-config/ks.yaml
   - ./headlamp/ks.yaml
