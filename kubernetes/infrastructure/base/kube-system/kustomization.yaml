@@ -9,4 +9,3 @@ resources:
   - ./spegel.yaml
   - ./gateway-api.yaml
   - ./cilium.yaml
-  - ./cilium-network-config.yaml

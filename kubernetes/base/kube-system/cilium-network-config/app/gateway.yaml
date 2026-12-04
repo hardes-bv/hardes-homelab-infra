@@ -1,0 +1,72 @@
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: secure
+  namespace: kube-system
+  annotations:
+    external-dns.alpha.kubernetes.io/target: secure.${cluster_domain}
+spec:
+  allowedListeners:
+    namespaces:
+      from: All
+  gatewayClassName: cilium
+  infrastructure:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: secure.${cluster_domain}
+  listeners:
+    - name: unknown
+      protocol: HTTP
+      port: 80
+      hostname: "z.${cluster_domain}"
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: services
+  namespace: kube-system
+  annotations:
+    external-dns.alpha.kubernetes.io/target: services.${cluster_domain}
+spec:
+  allowedListeners:
+    namespaces:
+      from: All
+  gatewayClassName: cilium
+  infrastructure:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: services.${cluster_domain}
+  listeners:
+    - name: unknown
+      protocol: HTTP
+      port: 80
+      hostname: "zz.${cluster_domain}"
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: apps
+  namespace: kube-system
+  annotations:
+    external-dns.alpha.kubernetes.io/target: apps.${cluster_domain}
+spec:
+  allowedListeners:
+    namespaces:
+      from: All
+  gatewayClassName: cilium
+  infrastructure:
+    annotations:
+      external-dns.alpha.kubernetes.io/hostname: apps.${cluster_domain}
+  listeners:
+    - name: unknown
+      protocol: HTTP
+      port: 80
+      hostname: "zzz.${cluster_domain}"
+      allowedRoutes:
+        namespaces:
+          from: Same
