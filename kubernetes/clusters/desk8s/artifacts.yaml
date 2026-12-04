@@ -35,6 +35,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/system-upgrade/tuppr-upgrades/**"
           to: "@artifact/desk8s/"
+    # trust-manager deployment
+    - name: trust-manager
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/cert-manager/trust-manager/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/cert-manager/trust-manager/**"
+          to: "@artifact/desk8s/"
     # Cilium Network Config deployment
     - name: cilium-network-config
       originRevision: "@monorepo"

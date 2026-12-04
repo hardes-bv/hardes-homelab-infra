@@ -7,4 +7,3 @@ resources:
   - ./cert-manager-inputs.yaml
   - ./issuers-inputs.yaml
   - ./scaleway-webhook-inputs.yaml
-  - ./trust-manager-inputs.yaml
