@@ -55,8 +55,6 @@ graph TD;
   ns: cert-manager`"];
       scalewaywebhook["`**cert-manager-scaleway-webhook**
   ns: cert-manager`"];
-      trustmanager["`**trust-manager**
-  ns: cert-manager`"];
       gatewayapi["`**gateway-api**
   ns: kube-system`"];
       cilium["`**cilium**
@@ -80,6 +78,8 @@ graph TD;
   ns: longhorn-system`"];
       storageclasses["`**longhorn-storage-classes**
   ns: longhorn-system`"];
+      trustmanager["`**trust-manager**
+  ns: cert-manager`"];
       tuppr["`**tuppr**
   ns: system-upgrade`"];
       tupprupgrade["`**tuppr-upgrade**
