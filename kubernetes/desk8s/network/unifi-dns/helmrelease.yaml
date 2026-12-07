@@ -1,0 +1,11 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: unifi-dns
+  namespace: network
+spec:
+  values:
+    provider:
+      webhook:
+        image:
+          tag: 0.11.0

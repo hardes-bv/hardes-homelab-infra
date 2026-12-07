@@ -6,5 +6,4 @@ kind: Kustomization
 resources:
   - ./kube-system
   - ./cert-manager
-  - ./network
   # - ./security

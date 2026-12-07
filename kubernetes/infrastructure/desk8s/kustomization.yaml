@@ -9,4 +9,3 @@ resources:
   - ../base/external-secrets
   - ./external-secrets
   - ./cert-manager
-  - network/unifi-dns-inputs.yaml

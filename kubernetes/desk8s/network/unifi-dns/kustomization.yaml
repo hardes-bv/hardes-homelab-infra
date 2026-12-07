@@ -1,0 +1,21 @@
+---
+# yaml-language-server: $schema=https://json.schemastore.org/kustomization
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../base
+
+patches:
+  - target:
+      group: helm.toolkit.fluxcd.io
+      version: v2
+      kind: HelmRelease
+      name: unifi-dns
+    path: helmrelease.yaml
+  - target:
+      group: source.toolkit.fluxcd.io
+      version: v1
+      kind: OCIRepository
+      name: unifi-dns
+    path: ocirepository.yaml
