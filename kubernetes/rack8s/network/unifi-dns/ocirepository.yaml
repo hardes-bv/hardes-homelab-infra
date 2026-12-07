@@ -1,0 +1,8 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: unifi-dns
+  namespace: network
+spec:
+  ref:
+    tag: 1.24.0

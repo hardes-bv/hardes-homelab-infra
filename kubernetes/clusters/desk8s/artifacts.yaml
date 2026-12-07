@@ -91,6 +91,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/flux-system/flux-operator/**"
           to: "@artifact/desk8s/"
+    # unifi-dns deployment
+    - name: unifi-dns
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/network/unifi-dns/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/network/unifi-dns/**"
+          to: "@artifact/desk8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo
