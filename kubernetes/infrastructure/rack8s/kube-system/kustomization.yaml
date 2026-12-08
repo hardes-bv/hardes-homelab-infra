@@ -6,4 +6,3 @@ kind: Kustomization
 resources:
   - ./cilium-inputs.yaml
   - ./gateway-api-inputs.yaml
-  - ./spegel-inputs.yaml

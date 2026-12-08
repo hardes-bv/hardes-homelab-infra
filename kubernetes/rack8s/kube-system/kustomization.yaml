@@ -8,5 +8,6 @@ components:
   - ../../components/rack8s
 
 resources:
+  - ./spegel/ks.yaml
   - ./cilium-network-config/ks.yaml
   - ./headlamp/ks.yaml
