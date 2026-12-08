@@ -99,6 +99,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/network/unifi-dns/**"
           to: "@artifact/desk8s/"
+    # cert-manager issuers deployment
+    - name: cert-manager-issuers
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/cert-manager/issuers/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/cert-manager/issuers/**"
+          to: "@artifact/desk8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo
