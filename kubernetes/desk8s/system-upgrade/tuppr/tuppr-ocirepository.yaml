@@ -5,4 +5,4 @@ metadata:
   name: tuppr
 spec:
   ref:
-    tag: 0.5.16
+    tag: 0.8.3
