@@ -78,6 +78,8 @@ graph TD;
   ns: longhorn-system`"];
       trustmanager["`**trust-manager**
   ns: cert-manager`"];
+      issuers["`**issuers**
+  ns: cert-manager`"];
       tuppr["`**tuppr**
   ns: system-upgrade`"];
       tupprupgrade["`**tuppr-upgrade**
@@ -95,13 +97,16 @@ graph TD;
   trustmanager-->certmanager
   cilium-->gatewayapi;
   ciliumnetworkconfig-->cilium;
-  longhorn-->certmanager;
   longhorn-->ciliumnetworkconfig;
+  longhorn-->issuers;
   storageclasses-->longhorn;
   unifidns-->onepasswordsdkhardes;
   podinfo-->scalewaywebhook;
   tupprupgrade-->tuppr;
   fluxoperator-->ciliumnetworkconfig;
+  fluxoperator-->issuers;
   podinfo-->ciliumnetworkconfig;
+  podinfo-->issuers;
   headlamp-->ciliumnetworkconfig;
+  headlamp-->issuers;
 ```

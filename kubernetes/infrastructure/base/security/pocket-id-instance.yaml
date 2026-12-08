@@ -66,7 +66,7 @@ spec:
         dnsNames:
           - auth.${cluster_domain}
         issuerRef:
-          name: scaleway-issuer-${cluster_name}
+          name: scaleway-cluster-issuer
           kind: ClusterIssuer
     - apiVersion: gateway.networking.k8s.io/v1
       kind: ListenerSet

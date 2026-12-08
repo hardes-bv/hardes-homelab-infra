@@ -9,6 +9,8 @@ spec:
   dependsOn:
     - name: cilium-network-config
       namespace: kube-system
+    - name: issuers
+      namespace: cert-manager
   interval: 1h
   path: ./desk8s
   prune: true
