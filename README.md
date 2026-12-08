@@ -61,8 +61,6 @@ graph TD;
   ns: kube-system`"];
       spegel["`**spegel**
   ns: kube-system`"];
-      unifidns["`**external-dns-unifi**
-  ns: network`"];
     end
 
     subgraph Kustomize
@@ -86,6 +84,8 @@ graph TD;
   ns: system-upgrade`"];
       fluxoperator["`**flux-operator**
   ns: flux-system`"];
+      unifidns["`**external-dns-unifi**
+  ns: network`"];
     end
   end
 
