@@ -23,7 +23,6 @@ policies:
     values:
       - updatecli/values.d/cert-manager-scaleway-webhook.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Test upgrade cilium
     id: test-upgrade-cilium
@@ -120,7 +119,6 @@ policies:
     values:
       - updatecli/values.d/cert-manager-scaleway-webhook.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Promote cilium version
     id: promote-cilium
