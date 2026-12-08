@@ -1,0 +1,10 @@
+package:
+  name: spegel
+from:
+  dockerimage:
+    image: ghcr.io/spegel-org/helm-charts/spegel
+  stripVersionPrefix: false
+to:
+  yaml:
+    file: system-upgrade/tuppr/tuppr-ocirepository.yaml
+    key: "$.spec.ref.tag"
