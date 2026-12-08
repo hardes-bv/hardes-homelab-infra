@@ -7,4 +7,5 @@ from:
   stripVersionPrefix: false
 to:
   yaml:
-    file: cert-manager/scaleway-webhook-inputs.yaml
+    file: cert-manager/scaleway-webhook/ocirepository.yaml
+    key: "$.spec.ref.tag"
