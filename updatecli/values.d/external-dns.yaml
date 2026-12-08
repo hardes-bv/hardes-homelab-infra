@@ -6,5 +6,5 @@ from:
   stripVersionPrefix: false
 to:
   yaml:
-    file: network/unifi-dns-inputs.yaml
-    key: "$.spec.defaultValues.externalDns.tag"
+    file: network/unifi-dns/ocirepository.yaml
+    key: "$.spec.ref.tag"

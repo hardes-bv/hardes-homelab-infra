@@ -41,7 +41,6 @@ policies:
     values:
       - updatecli/values.d/external-dns.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Test upgrade external-dns-unifi
     id: test-upgrade-external-dns-unifi
@@ -50,7 +49,6 @@ policies:
     values:
       - updatecli/values.d/external-dns-unifi.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Test upgrade podinfo
     id: test-upgrade-podinfo
@@ -140,7 +138,6 @@ policies:
     values:
       - updatecli/values.d/external-dns.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Promote podinfo version
     id: promote-external-podinfo
@@ -157,7 +154,6 @@ policies:
     values:
       - updatecli/values.d/external-dns-unifi.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Promote tuppr version
     id: promote-tuppr
