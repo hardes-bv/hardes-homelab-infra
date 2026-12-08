@@ -91,9 +91,10 @@ graph TD;
     end
   end
 
+  issuers-->scalewaywebhook;
   scalewaywebhook-->onepasswordsdkhardes;
-  onepasswordsdkhardes-->externalsecrets;
   scalewaywebhook-->certmanager;
+  onepasswordsdkhardes-->externalsecrets;
   trustmanager-->certmanager
   cilium-->gatewayapi;
   ciliumnetworkconfig-->cilium;
