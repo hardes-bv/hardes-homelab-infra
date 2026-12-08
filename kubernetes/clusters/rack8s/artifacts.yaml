@@ -115,6 +115,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/rack8s/cert-manager/scaleway-webhook/**"
           to: "@artifact/rack8s/"
+    # spegel deployment
+    - name: spegel
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/kube-system/spegel/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/rack8s/kube-system/spegel/**"
+          to: "@artifact/rack8s/"
     ### apps
     # podinfo test deployment
     - name: podinfo

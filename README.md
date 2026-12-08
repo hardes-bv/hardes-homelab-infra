@@ -57,11 +57,11 @@ graph TD;
   ns: kube-system`"];
       cilium["`**cilium**
   ns: kube-system`"];
-      spegel["`**spegel**
-  ns: kube-system`"];
     end
 
     subgraph Kustomize
+      spegel["`**spegel**
+  ns: kube-system`"];
       ciliumnetworkconfig["`**cilium-network-config**
   ns: kube-system`"];
       podinfo["`**name: podinfo**
