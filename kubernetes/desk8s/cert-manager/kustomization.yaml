@@ -10,3 +10,4 @@ components:
 resources:
   - ./trust-manager/ks.yaml
   - ./issuers/ks.yaml
+  - ./scaleway-webhook/ks.yaml

@@ -1,0 +1,8 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: scaleway-certmanager-webhook
+  namespace: cert-manager
+spec:
+  ref:
+    tag: 0.4.3
