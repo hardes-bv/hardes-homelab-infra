@@ -1,0 +1,13 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: scaleway-certmanager-webhook
+  namespace: cert-manager
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: scaleway-certmanager-webhook
+  interval: 1h
+  values:
+    secret:
+      externalSecretName: scaleway-certmanager-webhook
