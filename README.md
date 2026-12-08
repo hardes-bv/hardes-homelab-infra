@@ -102,7 +102,6 @@ graph TD;
   longhorn-->issuers;
   storageclasses-->longhorn;
   unifidns-->onepasswordsdkhardes;
-  podinfo-->scalewaywebhook;
   tupprupgrade-->tuppr;
   fluxoperator-->ciliumnetworkconfig;
   fluxoperator-->issuers;

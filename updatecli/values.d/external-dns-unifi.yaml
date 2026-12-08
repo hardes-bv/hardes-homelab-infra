@@ -6,5 +6,5 @@ from:
   stripVersionPrefix: false
 to:
   yaml:
-    file: network/unifi-dns-inputs.yaml
-    key: "$.spec.defaultValues.unifiWebhook.tag"
+    file: network/unifi-dns/helmrelease.yaml
+    key: "$.spec.values.provider.webhook.image.tag"
