@@ -6,5 +6,5 @@ from:
   stripVersionPrefix: false
 to:
   yaml:
-    file: system-upgrade/tuppr/tuppr-ocirepository.yaml
+    file: kube-system/spegel/ocirepository.yaml
     key: "$.spec.ref.tag"
