@@ -8,6 +8,8 @@ spec:
   dependsOn:
     - name: cilium-network-config
       namespace: kube-system
+    - name: issuers
+      namespace: cert-manager
   interval: 1h
   retryInterval: 2m
   timeout: 5m
