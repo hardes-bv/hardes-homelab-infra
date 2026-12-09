@@ -49,8 +49,6 @@ graph TD;
     subgraph ResourceSet
       externalsecrets["`**external-secrets**
   ns: external-secrets`"];
-      onepasswordsdkhardes["`**onepassword-sdk-hardes**
-  ns: external-secrets`"];
       certmanager["`**cert-manager**
   ns: cert-manager`"];
       gatewayapi["`**gateway-api**
@@ -64,8 +62,8 @@ graph TD;
   ns: kube-system`"];
       ciliumnetworkconfig["`**cilium-network-config**
   ns: kube-system`"];
-      podinfo["`**name: podinfo**
-  ns: default`"];
+      onepasswordsdkhardes["`**onepassword-sdk-hardes**
+  ns: external-secrets`"];
       headlamp["`**headlamp**
   ns: kube-system`"];
       cnpg["`**cloudnative-pg**
@@ -88,6 +86,8 @@ graph TD;
   ns: flux-system`"];
       unifidns["`**external-dns-unifi**
   ns: network`"];
+      podinfo["`**name: podinfo**
+  ns: default`"];
     end
   end
 

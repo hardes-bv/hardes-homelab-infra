@@ -3,7 +3,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ../../../../base/external-secrets/onepassword-sdk-hardes/app
+  - ../base
 
 patches:
   - target:
@@ -11,4 +11,4 @@ patches:
       version: v1
       kind: ClusterSecretStore
       name: onepassword-sdk-hardes
-    path: onepassword-sdk-hardes-vault.yaml
+    path: clustersecretstore.yaml

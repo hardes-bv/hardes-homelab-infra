@@ -2,11 +2,11 @@
 # yaml-language-server: $schema=https://json.schemastore.org/kustomization
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: external-secrets
 
-resources: []
+components:
+  - ../../components/desk8s
+
+resources:
   # - ./external-secrets/ks.yaml
-  # - ./onepassword-sdk-hardes/ks.yaml
-
-# patchesStrategicMerge:
-#   - ./external-secrets-app-patch.yaml
-#   - ./onepassword-sdk-hardes-app-patch.yaml
+  - ./onepassword-sdk-hardes/ks.yaml
