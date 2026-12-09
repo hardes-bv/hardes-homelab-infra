@@ -5,6 +5,4 @@ kind: Kustomization
 namespace: external-secrets
 
 resources:
-  - ./namespace.yaml
   - ./external-secrets.yaml
-  - ./onepassword-sdk-hardes.yaml

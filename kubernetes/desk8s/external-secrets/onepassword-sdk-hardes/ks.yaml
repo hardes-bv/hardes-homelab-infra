@@ -3,14 +3,20 @@
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
-  name: external-secrets
+  name: onepassword-sdk-hardes
+  namespace: external-secrets
 spec:
+  dependsOn:
+    # TODO: narrow to Flux Kustomization external-secrets/external-secrets
+    - name: infrastructure
+      namespace: flux-system
   interval: 1h
-  path: ./desk8s/external-secrets
-  prune: true
+  retryInterval: 2m
+  timeout: 5m
   sourceRef:
     kind: ExternalArtifact
-    name: external-secrets
+    name: external-secrets-onepassword-sdk
     namespace: flux-system
-  targetNamespace: external-secrets
-  wait: false
+  path: ./desk8s
+  prune: true
+  wait: true
