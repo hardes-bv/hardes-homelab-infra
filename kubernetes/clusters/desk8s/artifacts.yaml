@@ -43,6 +43,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/cert-manager/trust-manager/**"
           to: "@artifact/desk8s/"
+    # Cilium deployment
+    - name: cilium
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/kube-system/cilium/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/kube-system/cilium/**"
+          to: "@artifact/desk8s/"
     # Cilium Network Config deployment
     - name: cilium-network-config
       originRevision: "@monorepo"

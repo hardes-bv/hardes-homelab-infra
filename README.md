@@ -51,12 +51,12 @@ graph TD;
   ns: external-secrets`"];
       gatewayapi["`**gateway-api**
   ns: kube-system`"];
-      cilium["`**cilium**
-  ns: kube-system`"];
     end
 
     subgraph Kustomize
       spegel["`**spegel**
+  ns: kube-system`"];
+      cilium["`**cilium**
   ns: kube-system`"];
       ciliumnetworkconfig["`**cilium-network-config**
   ns: kube-system`"];

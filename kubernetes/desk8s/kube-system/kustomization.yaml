@@ -9,5 +9,6 @@ components:
 
 resources:
   - ./spegel/ks.yaml
+  - ./cilium/ks.yaml
   - ./cilium-network-config/ks.yaml
   - ./headlamp/ks.yaml
