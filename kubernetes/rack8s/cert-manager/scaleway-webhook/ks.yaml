@@ -7,9 +7,8 @@ metadata:
   namespace: cert-manager
 spec:
   dependsOn:
-    # TODO: narrow to Flux Kustomization cert-manager/cert-manager
-    - name: infrastructure
-      namespace: flux-system
+    - name: cert-manager
+      namespace: cert-manager
     - name: onepassword-sdk-hardes
       namespace: external-secrets
   interval: 1h

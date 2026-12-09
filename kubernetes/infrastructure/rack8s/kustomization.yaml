@@ -8,4 +8,3 @@ resources:
   - ./kube-system
   - ../base/external-secrets
   - ./external-secrets
-  - ./cert-manager
