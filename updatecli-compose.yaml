@@ -14,7 +14,6 @@ policies:
     values:
       - updatecli/values.d/cert-manager.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Test upgrade cert-manager-scaleway-webhook
     id: test-upgrade-cert-manager-scaleway-webhook
@@ -118,7 +117,6 @@ policies:
     values:
       - updatecli/values.d/cert-manager.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Promote cert-manager-scaleway-webhook version
     id: promote-cert-manager-scaleway-webhook
