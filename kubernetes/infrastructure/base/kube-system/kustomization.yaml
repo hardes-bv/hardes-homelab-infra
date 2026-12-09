@@ -7,4 +7,3 @@ namespace: kube-system
 resources:
   - ./namespace.yaml
   - ./gateway-api.yaml
-  - ./cilium.yaml

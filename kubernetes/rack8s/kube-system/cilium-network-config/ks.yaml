@@ -6,9 +6,8 @@ metadata:
   namespace: kube-system
 spec:
   dependsOn:
-    # TODO: narrow to the Flux Kustomization of core `cilium`
-    - name: infrastructure
-      namespace: flux-system
+    - name: cilium
+      namespace: kube-system
   interval: 1h
   retryInterval: 2m
   timeout: 5m
