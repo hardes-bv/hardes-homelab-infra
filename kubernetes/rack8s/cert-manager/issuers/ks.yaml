@@ -7,9 +7,8 @@ metadata:
   namespace: cert-manager
 spec:
   dependsOn:
-    # TODO: narrow to Flux Kustomization cert-manager/scaleway-webhook
-    - name: infrastructure
-      namespace: flux-system
+    - name: scaleway-webhook
+      namespace: cert-manager
   interval: 1h
   retryInterval: 2m
   timeout: 5m
