@@ -7,4 +7,5 @@ from:
   stripVersionPrefix: true
 to:
   yaml:
-    file: kube-system/cilium-inputs.yaml
+    file: kube-system/cilium/ocirepository.yaml
+    key: $.spec.ref.tag
