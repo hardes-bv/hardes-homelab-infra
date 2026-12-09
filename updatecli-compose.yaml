@@ -30,7 +30,6 @@ policies:
     values:
       - updatecli/values.d/scm.yaml
       - updatecli/values.d/cilium.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Test upgrade external-dns
     id: test-upgrade-external-dns
@@ -133,7 +132,6 @@ policies:
     values:
       - updatecli/values.d/cilium.yaml
       - updatecli/values.d/scm.yaml
-      - updatecli/values.d/legacy.yaml
 
   - name: Promote external-dns version
     id: promote-external-dns
