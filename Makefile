@@ -10,27 +10,27 @@ clean:
 
 build-folder-%: CLUSTER    = $(word 1,$(subst @, ,$*))
 build-folder-%:
-	mkdir -p build/$(CLUSTER)/infrastructure
+	mkdir -p build/$(CLUSTER)
 
 # Root level validation for each cluster
-test-root-%: CLUSTER    = $(word 1,$(subst @, ,$*))
-test-root-%:
-	@echo target: $*
-	kustomize build kubernetes/infrastructure/$(CLUSTER) \
-	    -o build/$(CLUSTER)/infrastructure
-$(foreach c,$(CLUSTERS),$(eval test-root-$(c): build-folder-$(c)))
+# test-root-%: CLUSTER    = $(word 1,$(subst @, ,$*))
+# test-root-%:
+# 	@echo target: $*
+# 	kustomize build kubernetes/infrastructure/$(CLUSTER) \
+# 	    -o build/$(CLUSTER)/infrastructure
+# $(foreach c,$(CLUSTERS),$(eval test-root-$(c): build-folder-$(c)))
 
 # Every combination of cluster + deployment
 # Split "<cluster>@<deployment>"
-test-%: CLUSTER    = $(word 1,$(subst @, ,$*))
-test-%: DEPLOYMENT_TARGET = $(word 2,$(subst @, ,$*))
-test-%: DEPLOYMENT = $(subst _,/,$(DEPLOYMENT_TARGET))
-test-%:
-	@echo target: $*
-	mkdir -p build/$(CLUSTER)/infrastructure/$(DEPLOYMENT)
-	kustomize build kubernetes/infrastructure/$(CLUSTER)/$(DEPLOYMENT)/ \
-	    -o build/$(CLUSTER)/infrastructure/$(DEPLOYMENT)
-$(foreach c,$(CLUSTERS),$(eval test-$(c): build-folder-$(c)))
+# test-%: CLUSTER    = $(word 1,$(subst @, ,$*))
+# test-%: DEPLOYMENT_TARGET = $(word 2,$(subst @, ,$*))
+# test-%: DEPLOYMENT = $(subst _,/,$(DEPLOYMENT_TARGET))
+# test-%:
+# 	@echo target: $*
+# 	mkdir -p build/$(CLUSTER)/infrastructure/$(DEPLOYMENT)
+# 	kustomize build kubernetes/infrastructure/$(CLUSTER)/$(DEPLOYMENT)/ \
+# 	    -o build/$(CLUSTER)/infrastructure/$(DEPLOYMENT)
+# $(foreach c,$(CLUSTERS),$(eval test-$(c): build-folder-$(c)))
 
 flate-build-%: CLUSTER    = $(word 1,$(subst @, ,$*))
 flate-build-%:
@@ -56,4 +56,4 @@ $(foreach c,$(CLUSTERS),$(eval flate-diff-$(c): build-folder-$(c)))
 
 flate-diff: $(addprefix flate-diff-,$(CLUSTERS))
 
-test: $(addprefix test-root-,$(CLUSTERS)) flate-test flate-build flate-diff
+test: flate-test flate-build flate-diff

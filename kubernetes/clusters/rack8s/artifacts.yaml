@@ -19,6 +19,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/infrastructure/rack8s/**"
           to: "@artifact/rack8s/"
+    # gateway api deployment
+    - name: gateway-api
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/kube-system/gateway-api/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/rack8s/kube-system/gateway-api/**"
+          to: "@artifact/rack8s/"
     # tuppr & tuppr-upgrades deployment
     - name: tuppr
       originRevision: "@monorepo"
@@ -155,7 +163,6 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/rack8s/external-secrets/onepassword-sdk-hardes/**"
           to: "@artifact/rack8s/"
-    ### apps
     # podinfo test deployment
     - name: podinfo
       originRevision: "@monorepo"
