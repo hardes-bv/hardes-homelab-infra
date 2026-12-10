@@ -87,7 +87,7 @@ graph TD;
       cnpg["`**cloudnative-pg**`"];
   end
 
-  subgraph default
+  subgraph "default"
       podinfo["`**podinfo**`"];
   end
 
