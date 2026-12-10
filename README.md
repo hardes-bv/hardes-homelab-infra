@@ -46,12 +46,8 @@ their dependencies.
 ```mermaid
 graph TD;
   subgraph Services
-    subgraph ResourceSet
       gatewayapi["`**gateway-api**
   ns: kube-system`"];
-    end
-
-    subgraph Kustomize
       spegel["`**spegel**
   ns: kube-system`"];
       cilium["`**cilium**
@@ -88,7 +84,6 @@ graph TD;
   ns: network`"];
       podinfo["`**name: podinfo**
   ns: default`"];
-    end
   end
 
   issuers-->scalewaywebhook;
