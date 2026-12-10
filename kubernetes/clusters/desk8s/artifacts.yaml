@@ -139,6 +139,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/kube-system/spegel/**"
           to: "@artifact/desk8s/"
+    # external-secrets deployment
+    - name: external-secrets
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/external-secrets/external-secrets/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/external-secrets/external-secrets/**"
+          to: "@artifact/desk8s/"
     # external-secrets onepassword-sdk deployment
     - name: external-secrets-onepassword-sdk
       originRevision: "@monorepo"

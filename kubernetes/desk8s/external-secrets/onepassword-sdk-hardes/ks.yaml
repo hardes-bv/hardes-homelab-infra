@@ -7,9 +7,8 @@ metadata:
   namespace: external-secrets
 spec:
   dependsOn:
-    # TODO: narrow to Flux Kustomization external-secrets/external-secrets
-    - name: infrastructure
-      namespace: flux-system
+    - name: external-secrets
+      namespace: external-secrets
   interval: 1h
   retryInterval: 2m
   timeout: 5m
