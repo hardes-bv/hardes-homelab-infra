@@ -6,5 +6,3 @@ kind: Kustomization
 resources:
   - ../base
   - ./kube-system
-  - ../base/external-secrets
-  - ./external-secrets

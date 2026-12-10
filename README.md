@@ -47,8 +47,6 @@ their dependencies.
 graph TD;
   subgraph Services
     subgraph ResourceSet
-      externalsecrets["`**external-secrets**
-  ns: external-secrets`"];
       gatewayapi["`**gateway-api**
   ns: kube-system`"];
     end
@@ -60,6 +58,8 @@ graph TD;
   ns: kube-system`"];
       ciliumnetworkconfig["`**cilium-network-config**
   ns: kube-system`"];
+      externalsecrets["`**external-secrets**
+  ns: external-secrets`"];
       onepasswordsdkhardes["`**onepassword-sdk-hardes**
   ns: external-secrets`"];
       headlamp["`**headlamp**
