@@ -7,6 +7,14 @@ policies:
     values:
       - updatecli/values.d/scm.yaml
 
+  - name: Test upgrade external-secrets
+    id: test-upgrade-external-secrets
+    config:
+      - updatecli/updatecli.d/test-upgrade.yaml
+    values:
+      - updatecli/values.d/external-secrets.yaml
+      - updatecli/values.d/scm.yaml
+
   - name: Test upgrade cert-manager
     id: test-upgrade-cert-manager
     config:
@@ -107,6 +115,14 @@ policies:
     config:
       - updatecli/updatecli.d/test-upgrade-talos.yaml
     values:
+      - updatecli/values.d/scm.yaml
+
+  - name: Promote external-secrets version
+    id: promote-external-secrets
+    config:
+      - updatecli/updatecli.d/promote-version.yaml
+    values:
+      - updatecli/values.d/external-secrets.yaml
       - updatecli/values.d/scm.yaml
 
   - name: Promote cert-manager version
