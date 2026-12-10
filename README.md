@@ -88,7 +88,7 @@ graph TD;
   end
 
   subgraph default
-      podinfo["`**name: podinfo**`"];
+      podinfo["`**podinfo**`"];
   end
 
   issuers-->scalewaywebhook;
