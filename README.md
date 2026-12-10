@@ -45,45 +45,50 @@ their dependencies.
 
 ```mermaid
 graph TD;
-  subgraph Services
-      gatewayapi["`**gateway-api**
-  ns: kube-system`"];
-      spegel["`**spegel**
-  ns: kube-system`"];
-      cilium["`**cilium**
-  ns: kube-system`"];
-      ciliumnetworkconfig["`**cilium-network-config**
-  ns: kube-system`"];
-      externalsecrets["`**external-secrets**
-  ns: external-secrets`"];
-      onepasswordsdkhardes["`**onepassword-sdk-hardes**
-  ns: external-secrets`"];
-      headlamp["`**headlamp**
-  ns: kube-system`"];
-      cnpg["`**cloudnative-pg**
-  ns: cnpg-system`"];
-      longhorn["`**longhorn**
-  ns: longhorn-system`"];
-      storageclasses["`**longhorn-storage-classes**
-  ns: longhorn-system`"];
-      certmanager["`**cert-manager**
-  ns: cert-manager`"];
-      trustmanager["`**trust-manager**
-  ns: cert-manager`"];
-      scalewaywebhook["`**cert-manager-scaleway-webhook**
-  ns: cert-manager`"];
-      issuers["`**issuers**
-  ns: cert-manager`"];
-      tuppr["`**tuppr**
-  ns: system-upgrade`"];
-      tupprupgrade["`**tuppr-upgrade**
-  ns: system-upgrade`"];
-      fluxoperator["`**flux-operator**
-  ns: flux-system`"];
-      unifidns["`**external-dns-unifi**
-  ns: network`"];
-      podinfo["`**name: podinfo**
-  ns: default`"];
+  subgraph kube-system
+      spegel["`**spegel**`"];
+      gatewayapi["`**gateway-api**`"];
+      cilium["`**cilium**`"];
+      ciliumnetworkconfig["`**cilium-network-config**`"];
+      headlamp["`**headlamp**`"];
+  end
+
+  subgraph external-secrets
+      externalsecrets["`**external-secrets**`"];
+      onepasswordsdkhardes["`**onepassword-sdk-hardes**`"];
+  end
+
+  subgraph cert-manager
+      certmanager["`**cert-manager**`"];
+      trustmanager["`**trust-manager**`"];
+      scalewaywebhook["`**cert-manager-scaleway-webhook**`"];
+      issuers["`**issuers**`"];
+  end
+  
+  subgraph longhorn-system
+      longhorn["`**longhorn**`"];
+      storageclasses["`**longhorn-storage-classes**`"];
+  end
+
+  subgraph system-upgrade
+      tuppr["`**tuppr**`"];
+      tupprupgrade["`**tuppr-upgrade**`"];
+  end
+
+  subgraph flux-system
+      fluxoperator["`**flux-operator**`"];
+  end
+
+  subgraph network
+      unifidns["`**external-dns-unifi**`"];
+  end
+
+  subgraph cnpg-system
+      cnpg["`**cloudnative-pg**`"];
+  end
+
+  subgraph default
+      podinfo["`**name: podinfo**`"];
   end
 
   issuers-->scalewaywebhook;
