@@ -12,37 +12,17 @@ build-folder-%: CLUSTER    = $(word 1,$(subst @, ,$*))
 build-folder-%:
 	mkdir -p build/$(CLUSTER)
 
-# Root level validation for each cluster
-# test-root-%: CLUSTER    = $(word 1,$(subst @, ,$*))
-# test-root-%:
-# 	@echo target: $*
-# 	kustomize build kubernetes/infrastructure/$(CLUSTER) \
-# 	    -o build/$(CLUSTER)/infrastructure
-# $(foreach c,$(CLUSTERS),$(eval test-root-$(c): build-folder-$(c)))
-
-# Every combination of cluster + deployment
-# Split "<cluster>@<deployment>"
-# test-%: CLUSTER    = $(word 1,$(subst @, ,$*))
-# test-%: DEPLOYMENT_TARGET = $(word 2,$(subst @, ,$*))
-# test-%: DEPLOYMENT = $(subst _,/,$(DEPLOYMENT_TARGET))
-# test-%:
-# 	@echo target: $*
-# 	mkdir -p build/$(CLUSTER)/infrastructure/$(DEPLOYMENT)
-# 	kustomize build kubernetes/infrastructure/$(CLUSTER)/$(DEPLOYMENT)/ \
-# 	    -o build/$(CLUSTER)/infrastructure/$(DEPLOYMENT)
-# $(foreach c,$(CLUSTERS),$(eval test-$(c): build-folder-$(c)))
-
 flate-build-%: CLUSTER    = $(word 1,$(subst @, ,$*))
 flate-build-%:
 	@echo target: $*
-	flate build -p ./kubernetes/clusters/$(CLUSTER) --supply ./test/$(CLUSTER)/flux-runtime-info.yaml > build/$(CLUSTER)/flate-build.yaml
+	flate build -p ./kubernetes/clusters/$(CLUSTER) > build/$(CLUSTER)/flate-build.yaml
 $(foreach c,$(CLUSTERS),$(eval flate-build-$(c): build-folder-$(c)))
 
 flate-build: $(addprefix flate-build-,$(CLUSTERS))
 
 flate-test-%: CLUSTER    = $(word 1,$(subst @, ,$*))
 flate-test-%:
-	flate test -p ./kubernetes/clusters/$(CLUSTER) --supply ./test/$(CLUSTER)/flux-runtime-info.yaml
+	flate test -p ./kubernetes/clusters/$(CLUSTER)
 $(foreach c,$(CLUSTERS),$(eval flate-test-$(c): build-folder-$(c)))
 
 flate-test: $(addprefix flate-test-,$(CLUSTERS))
@@ -50,7 +30,7 @@ flate-test: $(addprefix flate-test-,$(CLUSTERS))
 flate-diff-%: CLUSTER    = $(word 1,$(subst @, ,$*))
 flate-diff-%:
 	@echo diff target: $*
-	flate diff all -p ./kubernetes/clusters/$(CLUSTER) --base main --supply ./test/$(CLUSTER)/flux-runtime-info.yaml --output diff > build/$(CLUSTER)/flate.diff
+	flate diff all -p ./kubernetes/clusters/$(CLUSTER) --base main --output diff > build/$(CLUSTER)/flate.diff
 $(foreach c,$(CLUSTERS),$(eval flate-diff-$(c): build-folder-$(c)))
 
 
