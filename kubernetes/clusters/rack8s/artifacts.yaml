@@ -10,15 +10,6 @@ spec:
       kind: GitRepository
       name: flux-system
   artifacts:
-    ### infrastructure
-    # old setup including all infrastructure services at once
-    - name: infrastructure
-      originRevision: "@monorepo"
-      copy:
-        - from: "@monorepo/kubernetes/infrastructure/base/**"
-          to: "@artifact/base/"
-        - from: "@monorepo/kubernetes/infrastructure/rack8s/**"
-          to: "@artifact/rack8s/"
     # gateway api deployment
     - name: gateway-api
       originRevision: "@monorepo"
