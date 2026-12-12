@@ -130,7 +130,7 @@ config:
 apiVersion: v1alpha1
 kind: KubeAPIServerConfig
 # Migrated from the deprecated `cluster.apiServer` fields.
-image: registry.k8s.io/kube-apiserver:v1.37.3
+image: registry.k8s.io/kube-apiserver:v1.37.4
 certExtraSANs: # renamed from `cluster.apiServer.certSANs`
   - desk8s.home.atriso.be
 # `disablePodSecurityPolicy` has no v1.14 equivalent (PodSecurityPolicy was removed from Kubernetes).
@@ -167,12 +167,12 @@ configuration:
 apiVersion: v1alpha1
 kind: KubeControllerManagerConfig
 # Migrated from the deprecated `cluster.controllerManager` field.
-image: registry.k8s.io/kube-controller-manager:v1.37.3
+image: registry.k8s.io/kube-controller-manager:v1.37.4
 ---
 apiVersion: v1alpha1
 kind: KubeSchedulerConfig
 # Migrated from the deprecated `cluster.scheduler` field.
-image: registry.k8s.io/kube-scheduler:v1.37.3
+image: registry.k8s.io/kube-scheduler:v1.37.4
 ---
 apiVersion: v1alpha1
 kind: KubeAuthenticationConfig
