@@ -148,7 +148,7 @@ The command below is a copy from the docs:
 
 [source,shell]
 ----
-talosctl --nodes 172.16.35.5 upgrade-k8s --to 1.37.3
+talosctl --nodes 172.16.35.5 upgrade-k8s --to 1.37.4
 ----
 
 To keep the manual config in sync with the executed command, update the `image` of the following configuration documents to the same image version:
