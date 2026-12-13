@@ -5,4 +5,4 @@ metadata:
   namespace: cnpg-system
 spec:
   ref:
-    tag: 0.29.2
+    tag: 0.30.0
