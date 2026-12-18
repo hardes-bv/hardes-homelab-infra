@@ -6,7 +6,7 @@ Command to install the Helm chart, after which Flux will take over.
 helm install \
     cilium \
     oci://quay.io/cilium/charts/cilium \
-    --version 1.20.5 \
+    --version 1.20.6 \
     --namespace kube-system \
     --values values.yaml
 ```
