@@ -1,0 +1,61 @@
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: &app cilium-pre-flight
+  namespace: &ns kube-system
+  annotations:
+    fluxcd.controlplane.io/reconcile: "enabled"
+    fluxcd.controlplane.io/reconcileEvery: "15m"
+    fluxcd.controlplane.io/reconcileTimeout: "5m"
+spec:
+  dependsOn:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: cilium
+      namespace: *ns
+      ready: true
+  inputsFrom:
+    - apiVersion: fluxcd.controlplane.io/v1
+      kind: ResourceSetInputProvider
+      name: *app
+  resources:
+    - apiVersion: source.toolkit.fluxcd.io/v1
+      kind: OCIRepository
+      metadata:
+        name: *app
+        namespace: *ns
+      spec:
+        interval: 15m
+        layerSelector:
+          mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+          operation: copy
+        url: oci://quay.io/cilium/charts/cilium
+        ref:
+          tag: << inputs.targetVersion | quote >>
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: *app
+        namespace: *ns
+        annotations:
+          # Reconcile the pre-flight check only while an upgrade is pending,
+          # i.e. when the target version differs from the running version.
+          # When rendered as `disabled`, the operator excludes the resource
+          # from the generated set and garbage collects it, which uninstalls
+          # the pre-flight check from the cluster.
+          fluxcd.controlplane.io/reconcile: << if ne inputs.targetVersion inputs.currentVersion >>enabled<< else >>disabled<< end >>
+      spec:
+        chartRef:
+          kind: OCIRepository
+          name: *app
+          namespace: *ns
+        interval: 1h
+        # https://docs.cilium.io/en/stable/operations/upgrade/#running-pre-flight-check-required
+        values:
+          agent: false
+          operator:
+            enabled: false
+          preflight:
+            enabled: true
+          k8sServiceHost: 127.0.0.1
+          k8sServicePort: 7445

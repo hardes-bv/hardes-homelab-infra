@@ -1,0 +1,17 @@
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSetInputProvider
+metadata:
+  name: cilium-pre-flight
+  namespace: kube-system
+  annotations:
+    fluxcd.controlplane.io/reconcile: "enabled"
+    fluxcd.controlplane.io/reconcileEvery: "15m"
+spec:
+  type: Static
+  defaultValues:
+    # Version of cilium currently running on this cluster, kept in sync with
+    # the cilium OCIRepository tag by the promote-cilium-preflight pipeline.
+    currentVersion: "1.20.6"
+    # Version to upgrade to, updated by the test-upgrade-cilium-preflight
+    # pipeline from the latest upstream release.
+    targetVersion: "1.20.6"
