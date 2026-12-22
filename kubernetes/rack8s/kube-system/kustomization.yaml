@@ -11,5 +11,6 @@ resources:
   - ./spegel/ks.yaml
   - ./gateway-api/ks.yaml
   - ./cilium/ks.yaml
+  - ./cilium-pre-flight/ks.yaml
   - ./cilium-network-config/ks.yaml
   - ./headlamp/ks.yaml

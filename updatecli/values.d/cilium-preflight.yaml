@@ -1,0 +1,11 @@
+ package:
+   name: cilium
+ from:
+   githubrelease:
+     repository: cilium
+     owner: cilium
+   stripVersionPrefix: true
+ to:
+   yaml:
+     file: kube-system/cilium-pre-flight/inputs.yaml
+     key: $.spec.defaultValues.targetVersion

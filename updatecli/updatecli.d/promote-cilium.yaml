@@ -1,0 +1,38 @@
+name: "Promote cilium"
+pipelineid: "promote-cilium"
+
+scms:
+  default:
+    kind: github
+    spec:
+      owner: "{{ .scm.owner }}"
+      repository: "{{ .scm.repository }}"
+      branch: "{{ .scm.branch }}"
+
+sources:
+  testedVersion:
+    name: Get the cilium version deployed on desk8s
+    kind: yaml
+    scmid: default
+    spec:
+      file: kubernetes/desk8s/kube-system/cilium/ocirepository.yaml
+      key: $.spec.ref.tag
+
+targets:
+  preflightVersion:
+    name: 'deps: rack8s - update cilium-pre-flight target version to {{ source "testedVersion" }}'
+    kind: yaml
+    scmid: default
+    spec:
+      file: kubernetes/rack8s/kube-system/cilium-pre-flight/inputs.yaml
+      key: $.spec.defaultValues.targetVersion
+
+actions:
+  default:
+    title: 'deps: rack8s - update cilium-pre-flight version to {{ source "testedVersion" }}'
+    kind: github/pullrequest
+    spec:
+      labels:
+        - chore
+        - skip-changelog
+    scmid: default

@@ -50,6 +50,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/kube-system/cilium/**"
           to: "@artifact/desk8s/"
+    # Cilium pre-flight check deployment
+    - name: cilium-pre-flight
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/kube-system/cilium-pre-flight/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/desk8s/kube-system/cilium-pre-flight/**"
+          to: "@artifact/desk8s/"
     # Cilium Network Config deployment
     - name: cilium-network-config
       originRevision: "@monorepo"

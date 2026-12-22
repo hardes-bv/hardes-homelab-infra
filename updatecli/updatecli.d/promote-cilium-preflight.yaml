@@ -1,0 +1,57 @@
+name: "Promote the cilium-pre-flight version to cilium on {{ .cluster }}"
+pipelineid: "{{ .cluster }}-promote-cilium-preflight"
+
+scms:
+  default:
+    kind: github
+    spec:
+      owner: "{{ .scm.owner }}"
+      repository: "{{ .scm.repository }}"
+      branch: "{{ .scm.branch }}"
+
+sources:
+  targetVersion:
+    name: Get the cilium-pre-flight target version from {{ .cluster }}
+    kind: yaml
+    scmid: default
+    spec:
+      file: kubernetes/{{ .cluster }}/kube-system/cilium-pre-flight/inputs.yaml
+      key: $.spec.defaultValues.targetVersion
+
+targets:
+  currentVersion:
+    name: 'deps: {{ .cluster }} - update cilium-pre-flight current version to {{ source "targetVersion" }}'
+    kind: yaml
+    scmid: default
+    spec:
+      file: kubernetes/{{ .cluster }}/kube-system/cilium-pre-flight/inputs.yaml
+      key: $.spec.defaultValues.currentVersion
+  ciliumVersion:
+    name: 'deps: {{ .cluster }} - update cilium version to {{ source "targetVersion" }}'
+    kind: yaml
+    scmid: default
+    spec:
+      file: kubernetes/{{ .cluster }}/kube-system/cilium/ocirepository.yaml
+      key: $.spec.ref.tag
+#{{- if eq .cluster "desk8s" }}
+  bootstrap:
+    name: 'deps: desk8s - update cilium version to {{ source "targetVersion" }}'
+    kind: file
+    scmid: default
+    sourceid: targetVersion
+    spec:
+      files:
+        - bootstrap/cilium/README.md
+      matchpattern: '--version \d*\.\d*\.\d*'
+      replacepattern: '--version {{ source "targetVersion" }}'
+#{{- end }}
+
+actions:
+  default:
+    title: 'deps: {{ .cluster }} - update cilium version to {{ source "targetVersion" }}'
+    kind: github/pullrequest
+    spec:
+      labels:
+        - chore
+        - skip-changelog
+    scmid: default
