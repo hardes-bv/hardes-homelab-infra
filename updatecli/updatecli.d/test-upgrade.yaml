@@ -50,18 +50,6 @@ targets:
       file: 'kubernetes/{{- if .legacy }}infrastructure/{{ end }}desk8s/{{ .to.yaml.file }}'
 #{{- $key := index .to.yaml "key" }}
       key: '{{- if $key }}{{ $key }}{{ else }}$.spec.defaultValues.tag{{ end }}'
-#{{- if  eq .package.name "cilium" }}
-  bootstrap:
-    name: 'deps: desk8s - update {{ .package.name }} version to {{ source "latestVersion" }}'
-    kind: file
-    scmid: default
-    sourceid: latestVersion
-    spec:
-      files:
-        - bootstrap/cilium/README.md
-      matchpattern: '--version \d*\.\d*\.\d*'
-      replacepattern: '--version {{ source "latestVersion" }}'
-#{{- end }}
 
 actions:
   default:
