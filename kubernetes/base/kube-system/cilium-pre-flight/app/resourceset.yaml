@@ -8,12 +8,6 @@ metadata:
     fluxcd.controlplane.io/reconcileEvery: "15m"
     fluxcd.controlplane.io/reconcileTimeout: "5m"
 spec:
-  dependsOn:
-    - apiVersion: helm.toolkit.fluxcd.io/v2
-      kind: HelmRelease
-      name: cilium
-      namespace: *ns
-      ready: true
   inputsFrom:
     - apiVersion: fluxcd.controlplane.io/v1
       kind: ResourceSetInputProvider
