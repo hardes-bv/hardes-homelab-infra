@@ -18,6 +18,10 @@ spec:
       v1DataEngine: false
       v2DataEngine: true
       createDefaultDiskLabeledNodes: true
+    longhornManager:
+      updateStrategy:
+        rollingUpdate:
+          maxUnavailable: 1
     httproute:
       enabled: true
       hostnames:
