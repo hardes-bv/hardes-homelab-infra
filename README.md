@@ -67,7 +67,6 @@ graph TD;
   
   subgraph longhorn-system
       longhorn["`**longhorn**`"];
-      storageclasses["`**longhorn-storage-classes**`"];
   end
 
   subgraph system-upgrade
@@ -100,7 +99,6 @@ graph TD;
   ciliumnetworkconfig-->cilium;
   longhorn-->ciliumnetworkconfig;
   longhorn-->issuers;
-  storageclasses-->longhorn;
   unifidns-->onepasswordsdkhardes;
   tupprupgrade-->tuppr;
   fluxoperator-->ciliumnetworkconfig;
