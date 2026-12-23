@@ -74,14 +74,6 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/desk8s/longhorn-system/longhorn/**"
           to: "@artifact/desk8s/"
-    # Longhorn Storageclasses deployment
-    - name: longhorn-storageclasses
-      originRevision: "@monorepo"
-      copy:
-        - from: "@monorepo/kubernetes/base/longhorn-system/storageclasses/**"
-          to: "@artifact/base/"
-        - from: "@monorepo/kubernetes/desk8s/longhorn-system/storageclasses/**"
-          to: "@artifact/desk8s/"
     # Cloudnative-PG deployment
     - name: cloudnative-pg
       originRevision: "@monorepo"
