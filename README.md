@@ -65,10 +65,6 @@ graph TD;
       issuers["`**issuers**`"];
   end
   
-  subgraph longhorn-system
-      longhorn["`**longhorn**`"];
-  end
-
   subgraph system-upgrade
       tuppr["`**tuppr**`"];
       tupprupgrade["`**tuppr-upgrade**`"];
@@ -97,8 +93,6 @@ graph TD;
   trustmanager-->certmanager
   cilium-->gatewayapi;
   ciliumnetworkconfig-->cilium;
-  longhorn-->ciliumnetworkconfig;
-  longhorn-->issuers;
   unifidns-->onepasswordsdkhardes;
   tupprupgrade-->tuppr;
   fluxoperator-->ciliumnetworkconfig;

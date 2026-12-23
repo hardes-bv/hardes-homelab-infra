@@ -16,8 +16,8 @@ spec:
       namespace: cnpg-system
     - apiVersion: storage.k8s.io/v1
       kind: StorageClass
-      # Needs the deployed `StorageClass` resource named `longhorn-local`
-      name: longhorn-local
+      # Needs the deployed `StorageClass` resource named `local`
+      name: local
   resources:
     - apiVersion: postgresql.cnpg.io/v1
       kind: Cluster
@@ -32,5 +32,5 @@ spec:
             owner: pocketid
         enableSuperuserAccess: true
         storage:
-          storageClass: longhorn-local
+          storageClass: local
           size: 3Gi

@@ -66,14 +66,6 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/rack8s/kube-system/cilium-network-config/**"
           to: "@artifact/rack8s/"
-    # Longhorn deployment
-    - name: longhorn
-      originRevision: "@monorepo"
-      copy:
-        - from: "@monorepo/kubernetes/base/longhorn-system/longhorn/**"
-          to: "@artifact/base/"
-        - from: "@monorepo/kubernetes/rack8s/longhorn-system/longhorn/**"
-          to: "@artifact/rack8s/"
     # Cloudnative-PG deployment
     - name: cloudnative-pg
       originRevision: "@monorepo"
