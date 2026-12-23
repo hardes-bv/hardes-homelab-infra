@@ -3,4 +3,4 @@ scm:
   enabled: true
   owner: hardes-bv
   repository: hardes-homelab-infra
-  branch: add-cilium-preflight
+  branch: main
