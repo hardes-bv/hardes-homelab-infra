@@ -14,4 +14,4 @@ spec:
     currentVersion: "1.20.5"
     # Version to upgrade to, updated by the test-upgrade-cilium-preflight-rack8s
     # pipeline from the cilium version deployed on desk8s.
-    targetVersion: "1.20.5"
+    targetVersion: 1.20.6
