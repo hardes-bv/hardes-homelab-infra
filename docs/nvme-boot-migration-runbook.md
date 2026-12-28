@@ -22,23 +22,42 @@ Patches (in `talos/{desk8s,rack8s}/patches/`):
 - `controlplane-storage.yaml` — `ETCD` VolumeConfig (control-plane only)
 - `all-miroir.yaml` — `RawVolumeConfig` `name: miroir` (Talos adds the `r-` prefix automatically → `/dev/disk/by-partlabel/r-miroir`)
 
-These replace the `all-ephemeral-size.yaml` / `all-longhorn.yaml` patches referenced by the previous version of this runbook, which were never created.
+These replace the `all-ephemeral-size.yaml` / `all-longhorn.yaml` patches referenced by earlier versions of this runbook, which were never created.
 
-**Maintenance mode via usbboot (no USB stick):** these CM4 nodes have no USB boot option in the firmware boot menu. Instead, each node is put into USB device-boot mode (nRPIBOOT) and attached to the Mac, where `rpiboot` ([raspberrypi/usbboot](https://github.com/raspberrypi/usbboot)) exposes the eMMC — and on CM4 with the `mass-storage-gadget64` payload, usually the NVMe as well — as USB mass-storage disk(s). The eMMC is zeroed and flashed with the Talos base image **from the Mac**; after a standalone reboot the node boots Talos from the eMMC into maintenance mode, where the remaining steps (NVMe wipe, `apply-config`) run **over the LAN**. While attached via usbboot the CM4 runs no OS, so no `talosctl`/`kubectl` command works until the standalone reboot.
+> **Permanence warning:** Talos honors volume configuration only when a volume is first provisioned. Backing (directory vs. dedicated partition) and sizes cannot be changed afterwards without wiping and reinstalling the node. **Validate the layout on one worker per cluster (desk8s-w5, then a rack8s TPM-blade worker) before migrating any other node.**
 
-> **Permanence warning:** Talos honors volume configuration only when a volume is first provisioned. Backing (directory vs. dedicated partition) and sizes cannot be changed afterwards without wiping and reinstalling the node. **Validate the layout on one worker (desk8s-w5) before migrating any other node.**
+**Maintenance mode via usbboot:** neither cluster can boot from a USB stick in the firmware boot menu. Instead, each CM4 is put into USB device-boot mode and attached to the Mac, where `rpiboot` ([raspberrypi/usbboot](https://github.com/raspberrypi/usbboot)) exposes the eMMC as a USB mass-storage disk. The eMMC is zeroed and flashed with the Talos base image **from the Mac**; after a standalone reboot the node boots Talos from the eMMC into maintenance mode, where the remaining steps (NVMe wipe, `apply-config`) run **over the LAN**. While attached via usbboot the CM4 runs no OS, so no `talosctl`/`kubectl` command works against it until the standalone reboot. The flashing mechanics differ per cluster and are described in each cluster section below.
 
 Longhorn has been uninstalled and Miroir is not yet installed, so there are **no storage replica rebuilds** during this migration.
 
-**Time per node:** ~30–60 minutes, including ~15–25 minutes of usbboot imaging over the CM4's USB 2.0 port. **Order:** workers first, then control-plane nodes one at a time — never two CP nodes simultaneously.
+**Time per node:** ~30–60 minutes, including ~15–25 minutes of eMMC imaging over USB 2.0. The two clusters differ fundamentally in power and flashing mechanics — **desk8s** (Super6C) shares backplane power, so every window causes full-cluster power cycles; **rack8s** (ComputeBlade) powers blades individually, but flashing requires the single DEV blade, whose own worker node is parked for the whole migration. See the cluster sections below.
 
 ---
 
-## desk8s: Shared Backplane Power (Super6C)
+## desk8s — Super6C shared backplane
 
-The 5 desk8s nodes share the Super6C backplane power, and the nRPIBOOT jumper / USB cabling can only be changed with the board powered off. **Every node reprovision therefore causes full-cluster power cycles.** rack8s nodes are powered independently and follow the standard procedure below.
+The 5 desk8s nodes share the Super6C backplane power, and the nRPIBOOT jumper (J2) / micro-USB cabling can only be changed with the board powered off. **Every node reprovision therefore causes full-cluster power cycles.** Each window needs exactly **two board power cycles**; a board power-on with the jumper fitted on *only* the target slot leaves the target in USB boot mode while the other four nodes boot normally and rejoin — so the cluster runs on 4 nodes during the slow imaging step, with only two brief full outages per window.
 
-### Safety rules
+Flashing mechanics (per DeskPi wiki): fit the `nRPIBOOT` jumper on `J2` of the target slot, connect the Mac to the slot's micro-USB slave port, power the board on, run `rpiboot` — the eMMC appears as a USB disk. The slot's own NVMe (M.2 slot per node) is usually exposed as a second USB disk.
+
+### Pre-checks (before each node)
+
+```bash
+CLUSTER="desk8s"
+
+# 1. Expected nodes Ready (all 5 before a window; 4 during a window, target excluded)
+kubectl --context admin@${CLUSTER} get nodes
+
+# 2. etcd health — all 3 members healthy (CP windows: 2 remaining after remove-member)
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
+
+# 3. Target node has both disks (run against the running node, before starting)
+talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
+```
+
+**Do not proceed if any check fails.**
+
+### Safety rules (shared power)
 
 1. **Never cut board power while any node is running.** Gracefully shut down every running node first and wait until they are unreachable:
    ```bash
@@ -58,69 +77,11 @@ The 5 desk8s nodes share the Super6C backplane power, and the nRPIBOOT jumper / 
    ```
 6. **Drain the target first** and confirm the remaining 4 nodes (4× 8 GB RAM) can carry the workloads.
 
-### Per-node window (two board power cycles)
-
-A board power-on with the nRPIBOOT jumper fitted on *only* the target slot leaves the target in USB boot mode while the other nodes boot normally and rejoin — so the cluster stays available on the remaining nodes during the slow imaging step.
-
-| Phase | Runbook steps | Board power | Cluster state |
-|-------|---------------|-------------|---------------|
-| A — prep | Step 1 (CP: Step 2 — etcd snapshot + `etcd remove-member`) | on | full (5 nodes) |
-| B — power cycle #1 | Step 2 (shut down target) + shut down remaining nodes → board off → Step 3 (jumper ON, USB, board on) → Step 4 (delete node — target in USB boot mode) → checkpoint | off→on | brief full outage, then 4 nodes |
-| C — imaging | Step 5 (zero + flash eMMC, ~15–25 min) | on | 4 nodes |
-| D — power cycle #2 | shut down running nodes → board off → jumper OFF → board on (Step 6) → checkpoint | off→on | brief full outage, then 4 nodes + target in maintenance |
-| E — provision | Steps 7–10 (NVMe wipe, apply-config, soft reboot of target, verify) | on | 4 nodes → 5 nodes |
-
-Step numbers in the table refer to the worker procedure; in CP windows each step from Step 3 onward is numbered one higher (CP Step 2 is the etcd snapshot / remove-member).
-
-Notes:
-
-- Step 9's `talosctl reboot --nodes ${MAINT_IP}` is a **soft reboot of the target only** — no board power cycle is needed after apply-config.
-- CP windows are the fragile ones: during them etcd runs with 2 members, so both remaining CPs must come up cleanly at every power-on. Take the snapshot, watch the checkpoints, and run CP windows back-to-back.
-- If some nodes fail to boot after a power-on, suspect the PSU/boot storm or module seating first — never re-image a node that merely failed to boot.
-- Expected outage profile per node: two brief full outages (the power-off→boot transitions, a few minutes each); the cluster runs on 4 nodes during imaging and provisioning.
-
----
-
-## Prerequisites
-
-- [ ] Patch files present: `all-storage.yaml`, `all-miroir.yaml`, `controlplane-storage.yaml` in `talos/{desk8s,rack8s}/patches/`
-- [ ] On the Mac: `brew install rpiboot`
-- [ ] On the Mac: Talos base image downloaded — `metal-arm64.raw.xz` (same factory URL as the cluster README "First Boot" section and `patches/all-install-image.yaml`)
-- [ ] nRPIBOOT jumper/switch accessible on the carrier board (puts the CM4 in USB device-boot mode)
-- [ ] Mac on the same LAN as the nodes — `talosctl` runs over the LAN once the node boots standalone
-- [ ] Node connected to the LAN — it gets a DHCP address in maintenance mode
-- [ ] Cluster healthy: `kubectl get nodes` — all `Ready`
-- [ ] rack8s: every node confirmed to have an NVMe disk — the disk selectors require `disk.transport == "nvme"` and provisioning fails on nodes without one
-- [ ] Anything irreplaceable on the nodes is backed up — **both disks are wiped**
-
----
-
-## Pre-checks (run before each node)
-
-```bash
-CLUSTER="desk8s"  # or "rack8s"
-
-# 1. All Kubernetes nodes Ready
-kubectl --context admin@${CLUSTER} get nodes
-
-# 2. Control-plane nodes only: etcd health — all 3 members must be healthy
-talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
-
-# 3. Target node has both disks (run against the running node, before starting)
-talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
-```
-
-**Do not proceed if any check fails.**
-
----
-
-## Worker Node Procedure
-
-> **desk8s (Super6C shared backplane):** read the "desk8s: Shared Backplane Power" section above first — the window spans two full-board power cycles (Steps 2–6), and board power must never be cut while nodes are running.
+### Worker node procedure
 
 Example: `desk8s-w5` (172.16.35.9). Substitute node name, IP and patch directory.
 
-### Step 1: Cordon and drain
+#### Step 1: Cordon and drain
 
 ```bash
 CLUSTER="desk8s"
@@ -134,43 +95,49 @@ kubectl --context admin@${CLUSTER} drain ${NODE} \
   --timeout=120s
 ```
 
-### Step 2: Shut down the target gracefully
+#### Step 2: Shut down the target gracefully
 
 ```bash
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} shutdown
 ```
 
-Wait until the node is unreachable — the command watches the shutdown sequence, and success means the machine powered off. (desk8s: immediately followed by shutting down the remaining nodes — see the shared-backplane section, Phase B.)
+Wait until the node is unreachable — the command watches the shutdown sequence, and success means the machine powered off.
 
-**Do NOT run `kubectl delete node` before this step.** Deleting the Node object while the node still runs prevents the kubelet from completing the graceful shutdown and the shutdown sequence times out ("error running phase … context deadline exceeded"). The Node object is deleted in Step 4, after the target is powered off.
+**Do NOT run `kubectl delete node` before this step.** Deleting the Node object while the node still runs prevents the kubelet from completing the graceful shutdown and the shutdown sequence times out ("error running phase … context deadline exceeded"). The Node object is deleted in Step 8, after the target is powered off.
 
-### Step 3: Expose the disks via usbboot (on the Mac)
+#### Step 3: Shut down the remaining four nodes (power cycle #1 begins)
+
+For the w5 window these are c1, c2, c3, w4 — substitute accordingly:
 
 ```bash
-# 1. The target is already powered off (Step 2). Assert nRPIBOOT (USB-boot jumper/switch
-#    on the carrier), connect the node to the Mac via USB, then power on.
-#    (desk8s: this is a board power cycle — see the shared-backplane section.)
+for ip in 172.16.35.5 172.16.35.6 172.16.35.7 172.16.35.8; do
+  talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${ip} shutdown
+done
+```
 
-# 2. On the Mac, boot the mass-storage gadget:
+Wait until all four are unreachable. The cluster is now fully down (brief full outage #1).
+
+#### Step 4: Board off → jumper ON target → board on (power cycle #1)
+
+1. Board power off. Fit the `nRPIBOOT` (J2) jumper on the **target slot only**. Connect the Mac to the target slot's micro-USB slave port.
+2. Board power on. The target waits in USB boot mode; the other four nodes boot their old installs and rejoin.
+3. **Checkpoint:** `kubectl --context admin@desk8s get nodes` (4 Ready) and `etcd status` (3 healthy) before continuing.
+
+#### Step 5: Expose the disks via usbboot (on the Mac)
+
+```bash
 sudo rpiboot -d "$(brew --prefix rpiboot)/share/rpiboot/mass-storage-gadget64"
 # (plain `sudo rpiboot` also works — it defaults to the installed gadget payload)
 
-# 3. The eMMC appears as a USB disk; on CM4 the NVMe usually appears as a second one.
-#    If macOS asks to initialize a disk, click "Ignore".
 diskutil list
 # Identify by size and "external, physical": eMMC = 16 or 31 GB, NVMe = 2 TB.
+# The 2 TB disk is the target slot's own NVMe — do NOT write to it from the Mac
+# (USB 2.0 would take ~18 h to zero; it is wiped in Step 9 from maintenance mode).
+# If macOS asks to initialize a disk, click "Ignore".
 # Triple-check the identifier before any dd — writing to the wrong disk destroys data on the Mac.
 ```
 
-### Step 4: Remove from Kubernetes
-
-```bash
-kubectl --context admin@${CLUSTER} delete node ${NODE}
-```
-
-Only now — the target is powered off / in USB boot mode and not running Talos. Deleting the Node object earlier (while the node still runs) breaks the graceful shutdown in Step 2. If the Node object was already deleted (e.g. after a failed shutdown attempt), skip this step — the node registers fresh on rejoin.
-
-### Step 5: Zero and flash the eMMC (on the Mac)
+#### Step 6: Zero and flash the target eMMC (on the Mac)
 
 ```bash
 # From `diskutil list`, note the eMMC identifier, e.g. /dev/disk4.
@@ -180,10 +147,10 @@ RDISK=/dev/rdisk4    # <-- same number, rdisk variant
 
 diskutil unmountDisk ${DISK} 2>/dev/null || true
 
-# Zero the eMMC. This replaces the old maintenance-mode eMMC wipe, which is impossible
+# Zero the eMMC. This replaces a maintenance-mode eMMC wipe, which is impossible
 # once the node boots from the eMMC — and all-install-image.yaml has wipe: false,
 # so stale partitions from the previous install must be gone before apply-config.
-# ~10 min for 16 GB, ~20 min for 31 GB over the CM4's USB 2.0. Press Ctrl-T for progress.
+# ~10 min for 16 GB, ~20 min for 31 GB over USB 2.0. Press Ctrl-T for progress.
 sudo dd if=/dev/zero of=${RDISK} bs=16m
 
 # Flash the Talos base image
@@ -192,19 +159,28 @@ xz -dc ~/Downloads/metal-arm64.raw.xz | sudo dd of=${RDISK} bs=16m
 diskutil eject ${DISK}
 ```
 
-**Do NOT zero the NVMe from the Mac.** At USB 2.0 speeds a full 2 TB zero takes ~18 hours. The NVMe is wiped from maintenance mode in Step 7 (fast discard). If the NVMe appeared as a USB disk on the Mac, leave it untouched.
+The cluster keeps running on the other four nodes during this step.
 
-### Step 6: Boot standalone into maintenance mode
+#### Step 7: Board off → jumper OFF → board on (power cycle #2)
 
-1. Power the node off, release nRPIBOOT, disconnect the USB cable.
-2. Power the node on, connected to the LAN.
-3. The node boots Talos from the freshly flashed eMMC into **maintenance mode** (no machine config yet). Note the DHCP-assigned IP from the console or the UniFi controller.
+1. Shut down the four running nodes (`talosctl ... shutdown` each, wait until unreachable) — brief full outage #2 begins.
+2. Board power off. Remove the J2 jumper, disconnect the USB cable.
+3. Board power on. All five nodes boot: the target boots the freshly flashed eMMC into **maintenance mode** (note the DHCP-assigned IP from the console or UniFi controller); the other four rejoin.
+4. **Checkpoint:** 4 nodes Ready + etcd healthy.
 
 ```bash
-MAINT_IP="192.168.1.x"  # DHCP address from this step
+MAINT_IP="192.168.1.x"  # DHCP address of the target in maintenance mode
 ```
 
-### Step 7: Wipe the NVMe from maintenance mode
+#### Step 8: Remove the target from Kubernetes
+
+```bash
+kubectl --context admin@${CLUSTER} delete node ${NODE}
+```
+
+Safe now — the target is in maintenance mode and not running Kubernetes. Never delete the Node object while the target still runs the cluster (see Step 2). If the Node object was already deleted (e.g. after a failed shutdown attempt), skip this step — the node registers fresh on rejoin.
+
+#### Step 9: Wipe the target NVMe from maintenance mode
 
 ```bash
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
@@ -214,9 +190,9 @@ talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
 ```
 
-The eMMC needs no wipe here — it was zeroed and flashed from the Mac in Step 5.
+The eMMC needs no wipe here — it was zeroed and flashed from the Mac in Step 6.
 
-### Step 8: Apply machine config
+#### Step 10: Apply machine config
 
 ```bash
 cd talos/${CLUSTER}
@@ -235,7 +211,7 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/w5/linkconfig.yaml
 ```
 
-### Step 9: Reboot
+#### Step 11: Reboot the target (soft reboot only)
 
 ```bash
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
@@ -243,9 +219,9 @@ talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
 kubectl --context admin@${CLUSTER} get nodes -w
 ```
 
-This is a **soft reboot of the target only** — no board power cycle is needed (desk8s: the board stays powered, the other nodes are unaffected).
+This is a **soft reboot of the target only** — no board power cycle is needed; the board stays powered and the other nodes are unaffected.
 
-### Step 10: Verify the storage layout
+#### Step 12: Verify the storage layout
 
 ```bash
 T="talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP}"
@@ -262,21 +238,17 @@ $T ls /dev/disk/by-partlabel/
 kubectl --context admin@${CLUSTER} get nodes ${NODE}
 ```
 
-**First node only (desk8s-w5):** verify sizes and labels exactly match the overview table before migrating any other node. If `r-miroir` took the wrong amount of space (provisioning-order interaction between the fixed-size system volumes and the `grow: true` raw volume), stop here, shut the node down and repeat Steps 2–7, adjust `minSize`/`maxSize` in the patches, and retry on this node only.
+**First node only (desk8s-w5):** verify sizes and labels exactly match the overview table before migrating any other node. If `r-miroir` took the wrong amount of space (provisioning-order interaction between the fixed-size system volumes and the `grow: true` raw volume), stop here, shut the node down and repeat Steps 2–9, adjust `minSize`/`maxSize` in the patches, and retry on this node only.
 
----
+### Control plane node procedure
 
-## Control Plane Node Procedure
+Example: `desk8s-c1` (172.16.35.5). Same window structure as the worker procedure, with etcd handling added. During CP windows etcd runs with 2 members after `remove-member`, so **both remaining CPs must come up cleanly at every board power-on** (the checkpoints in Steps 4 and 7) — take the snapshot, watch the checkpoints, and run CP windows back-to-back.
 
-Example: `desk8s-c1` (172.16.35.5). Extra steps compared to workers:
-
-### Step 1: Cordon and drain
+#### Step 1: Cordon and drain
 
 Same as worker Step 1.
 
-### Step 2: Snapshot etcd and remove the member BEFORE shutting down
-
-etcd quorum requires 2/3 healthy members. Do this while the target is still running.
+#### Step 2: Snapshot etcd and remove the member (target still running)
 
 ```bash
 # Verify all 3 members healthy first
@@ -292,21 +264,11 @@ talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} etcd remo
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <remaining-cp-ips> etcd status
 ```
 
-### Step 3: Shut down the target gracefully
+#### Steps 3–13: Follow worker Steps 2–12
 
-Same as worker Step 2. The Node object is deleted in Step 5, after power-off — never before this shutdown.
+With two changes:
 
-### Step 4: Expose the disks via usbboot
-
-Same as worker Step 3.
-
-### Step 5: Remove from Kubernetes
-
-Same as worker Step 4 — only now, while the target is powered off / in USB boot mode.
-
-### Steps 6–10: Imaging, maintenance boot, NVMe wipe, apply config, reboot
-
-Same as worker Steps 5–9, with the control-plane patch list in the apply-config step (worker Step 8):
+1. **Step 11 (apply config, = worker Step 10)** uses the control-plane patch list:
 
 ```bash
 cd talos/${CLUSTER}
@@ -328,19 +290,267 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/c1/linkconfig.yaml
 ```
 
-### Step 11: Verify
+2. **Step 13 (verify, = worker Step 12)** additionally requires:
+   - etcd member automatically rejoined — verify **3 healthy members before starting the next CP window**:
+     `talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status`
+   - `ETCD` volume (10 GiB) present on the NVMe in `get discoveredvolumes`
 
-- Node joins Kubernetes: `kubectl --context admin@${CLUSTER} get nodes -w`
-- etcd member automatically rejoined — verify 3 healthy members **before** proceeding to the next CP node:
-  `talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status`
-- `ETCD` volume (10 GiB) present on the NVMe in `get discoveredvolumes`
-- Storage layout checks as in worker Step 10
+---
+
+## rack8s — ComputeBlade (individual blade power, DEV blade flashing station)
+
+rack8s blades are powered individually (per-blade PoE), so power-cycling one node does not affect the others. However, flashing has a hard constraint: per the [official ComputeBlade docs](https://docs.computeblade.com/blade/getting-started/image), **eMMC can only be imaged on the DEV blade** — it alone has the USB Type-C port, USB switch and `nRPIBOOT` button. TPM blades have no external USB for flashing.
+
+Therefore every flashing session works like this: the target CM4 module is **physically moved from its TPM blade into the DEV blade**, flashed there via the DEV blade's USB-C port, then moved back. One rack8s worker (`rack8s-w09` — substitute its actual name throughout) sits on the DEV blade; **it is shut down and its CM4 parked aside for the whole migration**, so the DEV blade is available as the flashing station for all other nodes. Consequences:
+
+- The cluster runs on **8 nodes for the entire rack8s migration** (7 during each target window). Confirm capacity before starting.
+- The DEV-blade worker is migrated **last** (its own window below) — until then the DEV blade must stay free as the flashing station.
+- The DEV blade's own NVMe SSD stays in its M.2 slot the whole time. When a target CM4 is inserted into the DEV blade, the usbboot gadget can expose **that** NVMe via USB — it holds the parked DEV worker's data. **Never write to any 2 TB disk that appears via USB on rack8s.** The target's own NVMe stays in its TPM blade, is not exposed via USB, and is wiped later from maintenance mode.
+
+Flashing mechanics on the DEV blade (per ComputeBlade docs): set the USB switch to the **USB Type-C** position, start `rpiboot` on the Mac, then **hold the `nRPIBOOT` button** while connecting the USB-C cable — the device reconnects several times and finally appears as a USB disk. After imaging: unplug USB-C, set the switch back to **USB-A**, and power on.
+
+### Preparation — park the DEV-blade worker (once, at migration start)
+
+1. Identify the DEV-blade worker node (substitute its name for `rack8s-w09` everywhere below) and confirm all 9 nodes are Ready and etcd is healthy.
+2. Cordon and drain it:
+   ```bash
+   CLUSTER="rack8s"
+   DEV_NODE="rack8s-w09"   # <-- the worker on the DEV blade
+   DEV_IP="172.16.30.x"    # <-- its IP
+
+   kubectl --context admin@${CLUSTER} cordon ${DEV_NODE}
+   kubectl --context admin@${CLUSTER} drain ${DEV_NODE} \
+     --ignore-daemonsets --delete-emptydir-data --timeout=120s
+   ```
+3. Shut it down gracefully and wait until unreachable:
+   ```bash
+   talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${DEV_IP} shutdown
+   ```
+4. Only now delete its Node object (ordering rule — never while it still runs):
+   ```bash
+   kubectl --context admin@${CLUSTER} delete node ${DEV_NODE}
+   ```
+5. Power off the DEV blade, open the chassis, remove its CM4 module and park it in a labeled anti-static bag. The DEV blade is now the flashing station, powered only during flashing sessions with a target CM4 inserted.
+
+### Pre-checks (before each node)
+
+```bash
+CLUSTER="rack8s"
+
+# 1. Expected nodes Ready: 8 before a window (DEV worker parked), 7 during a window
+kubectl --context admin@${CLUSTER} get nodes
+
+# 2. etcd health — 3 healthy (CP windows: 2 remaining after remove-member)
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
+
+# 3. Target node has both disks (run against the running node, before starting)
+talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
+```
+
+**Do not proceed if any check fails.**
+
+### Worker node procedure (TPM-blade target)
+
+Example: `rack8s-w09` (172.16.30.19). Substitute node name, IP and patch directory. The parked DEV worker stays down throughout.
+
+#### Step 1: Cordon and drain
+
+```bash
+CLUSTER="rack8s"
+NODE="rack8s-w09"
+NODE_IP="172.16.30.19"
+
+kubectl --context admin@${CLUSTER} cordon ${NODE}
+kubectl --context admin@${CLUSTER} drain ${NODE} \
+  --ignore-daemonsets \
+  --delete-emptydir-data \
+  --timeout=120s
+```
+
+#### Step 2: Shut down the target gracefully
+
+```bash
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} shutdown
+```
+
+Wait until unreachable. Individual blade power — the other nodes are unaffected. **Do NOT run `kubectl delete node` before this step** (same failure mode as on desk8s: the shutdown sequence times out). The Node object is deleted in Step 8.
+
+#### Step 3: Move the target CM4 into the DEV blade
+
+1. Power off the target blade (per-blade PoE power).
+2. Open the chassis. Move the target CM4 module from its TPM blade into the **DEV blade** (DEV blade powered off during the move). Handle modules on an anti-static surface.
+3. The target's NVMe SSD **stays in its TPM blade** — it is not exposed via USB and is wiped in Step 9 after the CM4 is back.
+
+#### Step 4: Flash via the DEV blade (on the Mac)
+
+1. On the DEV blade, set the USB switch to the **USB Type-C** position.
+2. On the Mac, start `sudo rpiboot -d "$(brew --prefix rpiboot)/share/rpiboot/mass-storage-gadget64"` (plain `sudo rpiboot` also works).
+3. **Hold the `nRPIBOOT` button** on the DEV blade while connecting the USB-C cable to the Mac. The device reconnects several times; finally the eMMC appears as a USB disk.
+4. `diskutil list` — identify the eMMC by size (16 or 31 GB, "external, physical").
+   **WARNING:** any 2 TB disk that appears is the **DEV blade's own NVMe** (the parked DEV worker's data) — never write to it. The target's NVMe is not exposed via USB. If macOS asks to initialize a disk, click "Ignore". Triple-check the identifier before any `dd`.
+
+#### Step 5: Zero and flash the target eMMC (on the Mac)
+
+```bash
+DISK=/dev/disk4      # <-- replace with the eMMC identifier from diskutil list (16/31 GB!)
+RDISK=/dev/rdisk4    # <-- same number, rdisk variant
+
+diskutil unmountDisk ${DISK} 2>/dev/null || true
+
+# Zero the eMMC (all-install-image.yaml has wipe: false, so stale partitions must go).
+# ~10 min for 16 GB, ~20 min for 31 GB over USB 2.0. Press Ctrl-T for progress.
+sudo dd if=/dev/zero of=${RDISK} bs=16m
+
+# Flash the Talos base image
+xz -dc ~/Downloads/metal-arm64.raw.xz | sudo dd of=${RDISK} bs=16m
+
+diskutil eject ${DISK}
+```
+
+#### Step 6: Return the CM4 to its own blade
+
+1. Unplug the USB-C cable and set the DEV blade's USB switch back to **USB-A** (per ComputeBlade docs).
+2. Power off the DEV blade. Move the target CM4 back into its TPM blade.
+
+#### Step 7: Boot the target into maintenance mode
+
+1. Power on the target blade. It boots the freshly flashed eMMC into **maintenance mode**; note the DHCP-assigned IP (console or UniFi controller).
+2. **Checkpoint:** the other rack8s nodes were never powered off — verify they are all still Ready:
+   `kubectl --context admin@rack8s get nodes` (7 Ready + target in maintenance).
+
+```bash
+MAINT_IP="192.168.1.x"  # DHCP address of the target in maintenance mode
+```
+
+#### Step 8: Remove the target from Kubernetes
+
+```bash
+kubectl --context admin@${CLUSTER} delete node ${NODE}
+```
+
+Safe now — the target is in maintenance mode and not running Kubernetes. Never delete the Node object while the target still runs the cluster (see Step 2). Skip if already deleted — the node registers fresh on rejoin.
+
+#### Step 9: Wipe the target NVMe from maintenance mode
+
+```bash
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
+
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
+```
+
+The target's NVMe is back in its own blade now. Fast (uses discard). The eMMC needed no wipe — it was zeroed and flashed in Step 5.
+
+#### Step 10: Apply machine config
+
+```bash
+cd talos/${CLUSTER}
+
+talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
+  --file worker.yaml \
+  -p @patches/all.yaml \
+  -p @patches/all-install-image.yaml \
+  -p @patches/all-storage.yaml \
+  -p @patches/all-miroir.yaml \
+  -p @patches/all-network.yaml \
+  -p @patches/all-resolver.yaml \
+  -p @patches/all-spegel.yaml \
+  -p @patches/w09/hostname.yaml \
+  -p @patches/w09/linkaliasconfig.yaml \
+  -p @patches/w09/linkconfig.yaml
+```
+
+#### Step 11: Reboot the target (soft reboot only)
+
+```bash
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
+
+kubectl --context admin@${CLUSTER} get nodes -w
+```
+
+Individual blade — no effect on the other nodes.
+
+#### Step 12: Verify the storage layout
+
+```bash
+T="talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP}"
+
+$T get systemdisk          # must still be /dev/mmcblk0
+$T get discoveredvolumes   # EPHEMERAL/CRI/r-miroir on the NVMe, expected sizes
+$T ls /dev/disk/by-partlabel/
+
+kubectl --context admin@${CLUSTER} get nodes ${NODE}
+```
+
+**First rack8s node only:** use a TPM-blade worker (e.g. rack8s-w09) and verify sizes/labels exactly match the overview table before migrating any other node. On failure, shut the node down and repeat Steps 2–9 after adjusting `minSize`/`maxSize` in the patches.
+
+### Control plane node procedure
+
+Example: `rack8s-c03` (172.16.30.13). Same window structure as the worker procedure, with etcd handling added. The parked DEV worker is a worker, so quorum is unaffected; during CP windows the cluster runs on 7 nodes and etcd has 2 members after `remove-member` — both remaining CPs must stay up (they are never powered off on rack8s).
+
+#### Step 1: Cordon and drain
+
+Same as worker Step 1.
+
+#### Step 2: Snapshot etcd and remove the member (target still running)
+
+```bash
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status   # 3 healthy first
+
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-ip> \
+  etcd snapshot ./etcd-backup-$(date +%Y%m%d-%H%M%S).db                                  # to the Mac
+
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} etcd remove-member
+
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <remaining-cp-ips> etcd status
+```
+
+#### Steps 3–13: Follow worker Steps 2–12
+
+With two changes:
+
+1. **Step 11 (apply config, = worker Step 10)** uses the control-plane patch list:
+
+```bash
+cd talos/${CLUSTER}
+
+talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
+  --file controlplane.yaml \
+  -p @patches/all.yaml \
+  -p @patches/all-install-image.yaml \
+  -p @patches/all-storage.yaml \
+  -p @patches/all-miroir.yaml \
+  -p @patches/all-network.yaml \
+  -p @patches/all-resolver.yaml \
+  -p @patches/all-spegel.yaml \
+  -p @patches/all-tuppr.yaml \
+  -p @patches/controlplane.yaml \
+  -p @patches/controlplane-storage.yaml \
+  -p @patches/c03/hostname.yaml \
+  -p @patches/c03/linkaliasconfig.yaml \
+  -p @patches/c03/linkconfig.yaml
+```
+
+2. **Step 13 (verify, = worker Step 12)** additionally requires:
+   - etcd member rejoined — verify **3 healthy members before starting the next CP window**:
+     `talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status`
+   - `ETCD` volume (10 GiB) present on the NVMe in `get discoveredvolumes`
+
+### DEV-blade worker window (migrate LAST)
+
+The DEV worker's CM4 has been parked since Preparation; its window comes **last** so the DEV blade remains available as the flashing station for all other nodes. Its NVMe SSD has stayed in the DEV blade's M.2 slot the whole time — it was the off-limits 2 TB disk during every other window.
+
+1. Insert the parked DEV CM4 into the DEV blade (blade powered off).
+2. Flash its eMMC exactly as in worker Steps 4–5 (USB switch to Type-C, hold `nRPIBOOT` while connecting USB-C, `rpiboot`, zero + flash from the Mac). The 2 TB disk via USB is now **this node's own NVMe** — still do not zero it from the Mac; it is wiped in step 4 below.
+3. Unplug USB-C, set the switch back to USB-A, power on the DEV blade → maintenance mode; note `MAINT_IP`.
+4. Wipe this node's NVMe from maintenance mode: `talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait`. (Its Node object was already deleted in Preparation — skip the delete step.)
+5. Apply machine config with the DEV worker's own patch list (worker Steps 10 pattern, its node patch directory).
+6. Soft reboot (`talosctl --nodes ${MAINT_IP} reboot`), verify the layout as in worker Step 12, and confirm `kubectl --context admin@rack8s get nodes` shows **9 nodes Ready**. rack8s migration complete.
 
 ---
 
 ## Node Reference
 
-### desk8s
+### desk8s (Super6C — shared backplane power)
 
 | Node | IP | Type | Patch Dir |
 |------|-----|------|-----------|
@@ -350,7 +560,7 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
 | desk8s-w4 | 172.16.35.8 | worker | `w4/` |
 | desk8s-w5 | 172.16.35.9 | worker | `w5/` |
 
-### rack8s
+### rack8s (ComputeBlade — individual blade power)
 
 | Node | IP | Type | Patch Dir |
 |------|-----|------|-----------|
@@ -364,13 +574,13 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
 | rack8s-w08 | 172.16.30.18 | worker | `w08/` |
 | rack8s-w09 | 172.16.30.19 | worker | `w09/` |
 
-(The 10th rack8s blade runs Home Assistant OS directly and is not part of the cluster.)
+One rack8s worker sits on the **DEV blade** — substitute its actual name for `rack8s-w09` throughout this runbook. It is parked for the whole migration and migrated **last**. (The 10th blade runs Home Assistant OS directly and is not part of the cluster.)
 
 ---
 
 ## Recommended Migration Order
 
-### desk8s
+### desk8s (each window = two full-cluster power cycles)
 
 ```
 1. desk8s-w5   (worker) — validate the layout on this node first
@@ -380,18 +590,20 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
 5. desk8s-c1   (control-plane)
 ```
 
-### rack8s
+### rack8s (DEV-blade worker parked for the whole migration)
 
 ```
-1. rack8s-w09   (worker)
-2. rack8s-w08   (worker)
-3. rack8s-w07   (worker)
-4. rack8s-w06   (worker)
-5. rack8s-w05   (worker)
-6. rack8s-w04   (worker)
+1. rack8s-w09   (worker, TPM blade) — validate the layout on this node first
+2. rack8s-w08   (worker, TPM blade)
+3. rack8s-w07   (worker, TPM blade)
+4. rack8s-w06   (worker, TPM blade)
+5. rack8s-w05   (worker, TPM blade)
+6. rack8s-w04   (worker, TPM blade)
+   (skip rack8s-w09 — the DEV-blade worker)
 7. rack8s-c03   (control-plane)
 8. rack8s-c02   (control-plane)
 9. rack8s-c01   (control-plane)
+10. rack8s-w09  (DEV-blade worker) — LAST, see its dedicated window
 ```
 
 ---
@@ -399,20 +611,24 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
 ## Rollback
 
 1. **Do not proceed to other nodes.** Fix the current node first.
-2. Get back into maintenance mode by repeating worker Steps 2–7 (shut down the target, usbboot expose, remove from Kubernetes if not already deleted, zero + flash the eMMC from the Mac, standalone boot, wipe the NVMe). Then inspect the layout:
+2. Get back into maintenance mode by repeating the target's cluster worker procedure up to the maintenance boot:
+   - **desk8s:** Steps 2–7 (shut down target, shut down remaining nodes, board cycles with jumper on/off, usbboot expose, zero + flash eMMC, standalone boot). Remember the checkpoints after every board power-on.
+   - **rack8s:** Steps 2–7 (shut down target, move CM4 into the DEV blade, flash, move back, standalone boot). The DEV blade is free except during its own (last) window.
+3. Inspect the layout:
    ```bash
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get discoveredvolumes
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} ls /dev/disk/by-partlabel/
    ```
-3. Volume backing and sizes **cannot be changed in place** — if the partitions are wrong, wipe again (eMMC from the Mac as in Step 5, NVMe from maintenance mode as in Step 7) and reapply the config (Step 8).
-4. If etcd does not rejoin on a CP node: check `talosctl ... etcd status`; the member may need `talosctl etcd add-member`.
+4. Volume backing and sizes **cannot be changed in place** — if the partitions are wrong, wipe again (eMMC zeroed + flashed from the Mac, NVMe wiped from maintenance mode) and reapply the config.
+5. If etcd does not rejoin on a CP node: check `talosctl ... etcd status`; the member may need `talosctl etcd add-member`.
 
 ---
 
 ## Post-Migration
 
 - [ ] Every node: `get systemdisk` shows `/dev/mmcblk0`; `EPHEMERAL` (≤ 100 GiB), `CRI` (150 GiB) and `r-miroir` (~1.5 TiB) on the NVMe; CP nodes additionally `ETCD` (10 GiB)
+- [ ] desk8s: all 5 nodes Ready; rack8s: all 9 nodes Ready including the DEV-blade worker (reinserted and reprovisioned in its own window)
 - [ ] etcd apply latency improved (was 150–415 ms on eMMC; expect < 10 ms on NVMe)
 - [ ] Install Miroir next — requires a factory image with the `siderolabs/drbd` extension, kernel modules `drbd` (`usermode_helper=disabled`) and `drbd_transport_tcp`, and kubelet `shutdownGracePeriod: 120s` / `shutdownGracePeriodCriticalPods: 60s` — see https://miroir.home-operations.com/requirements/
 - [ ] MiroirNode pool: `lvmthin` with `device: /dev/disk/by-partlabel/r-miroir`
