@@ -1,0 +1,27 @@
+---
+# Storage layout: boot partitions (EFI/BOOT/META/STATE) stay on the eMMC system disk;
+# all hot system volumes are provisioned on the NVMe (disk.transport == "nvme" && !system_disk).
+#
+# WARNING: volume backing and sizes are fixed at first provisioning. Talos only honors
+# these documents when a volume is provisioned for the first time; changing them later
+# requires wiping and reinstalling the node. See docs/nvme-boot-migration-runbook.md.
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+provisioning:
+  diskSelector:
+    match: disk.transport == "nvme" && !system_disk
+  # /var remainder: dir-backed KUBELET + LOG, pod logs, emptyDir. No images (CRI is dedicated).
+  maxSize: 100GiB
+---
+# Dedicated CRI partition (/var/lib/containerd): container images + writable layers.
+# Decouples kubelet imagefs from nodefs, so image pulls cannot trigger node-wide
+# DiskPressure or starve etcd/kubelet of space (see docs/longhorn-upgrade-report.md).
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: CRI
+provisioning:
+  diskSelector:
+    match: disk.transport == "nvme" && !system_disk
+  minSize: 150GiB
+  maxSize: 150GiB

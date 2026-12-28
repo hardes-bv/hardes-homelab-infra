@@ -1,46 +1,61 @@
-# Node Migration Runbook: eMMC Boot → NVMe Boot
+# Node Storage Migration Runbook: eMMC boot + NVMe system volumes
 
 ## Overview
 
-This runbook migrates each node from eMMC boot to NVMe boot. After migration:
-- **NVMe** becomes the boot disk with a 200 GB EPHEMERAL partition (etcd, containerd images, kubelet)
-- **Remaining ~1.8 TB** on NVMe becomes the Longhorn `r-longhorn` partition
-- **eMMC** is no longer used
+Migrates each node to the split storage layout introduced with Talos v1.14 `VolumeConfig` / `RawVolumeConfig` documents:
 
-**Time per node:** ~45-80 minutes (including Longhorn replica rebuild)
-**Order:** Workers first, then control plane nodes one at a time. Never two CP nodes simultaneously.
+- **eMMC** (`/dev/mmcblk0`) remains the boot/system disk: EFI, BOOT, META, STATE partitions. Boot files are only read at power-on and during upgrades, so eMMC speed no longer matters, and the eMMC remains available as a recovery path.
+- **NVMe** holds all hot data as separate partitions:
+
+| Partition | Size | Contents |
+|-----------|------|----------|
+| `ETCD` | 10 GiB — control-plane nodes only | `/var/lib/etcd`, isolated from image pulls and logs |
+| `CRI` | 150 GiB | `/var/lib/containerd`: images + container writable layers; decouples kubelet `imagefs` from `nodefs` so image pulls cannot cause node-wide `DiskPressure` |
+| `EPHEMERAL` | capped at 100 GiB | `/var` remainder: dir-backed `KUBELET` + `LOG`, pod logs, emptyDir |
+| `r-miroir` | min 1 TiB, `grow: true` → remainder (~1.5 TiB) | raw partition for the Miroir CSI LVM-thin pool |
+
+NVMe budget: ~260 GiB fixed of ~1.86 TiB, leaving ~1.5 TiB for `r-miroir`.
+
+Patches (in `talos/{desk8s,rack8s}/patches/`):
+
+- `all-storage.yaml` — `EPHEMERAL` + `CRI` VolumeConfigs (all nodes)
+- `controlplane-storage.yaml` — `ETCD` VolumeConfig (control-plane only)
+- `all-miroir.yaml` — `RawVolumeConfig` `name: miroir` (Talos adds the `r-` prefix automatically → `/dev/disk/by-partlabel/r-miroir`)
+
+These replace the `all-ephemeral-size.yaml` / `all-longhorn.yaml` patches referenced by the previous version of this runbook, which were never created.
+
+> **Permanence warning:** Talos honors volume configuration only when a volume is first provisioned. Backing (directory vs. dedicated partition) and sizes cannot be changed afterwards without wiping and reinstalling the node. **Validate the layout on one worker (desk8s-w5) before migrating any other node.**
+
+Longhorn has been uninstalled and Miroir is not yet installed, so there are **no storage replica rebuilds** during this migration.
+
+**Time per node:** ~20–40 minutes. **Order:** workers first, then control-plane nodes one at a time — never two CP nodes simultaneously.
 
 ---
 
 ## Prerequisites
 
-- [ ] Talos patch files committed (see `talos/{desk8s,rack8s}/patches/`)
-- [ ] Talos USB/ISO image ready: `factory.talos.dev/image/f8a903f101ce10f686476024898734bb6b36353cc4d41f348514db9004ec0a9d/v1.14.8/metal-arm64.raw.xz`
-- [ ] BIOS/UEFI boot order can be changed to boot from USB first, then NVMe
-- [ ] Cluster is healthy: `kubectl get nodes` — all `Ready`
-- [ ] Longhorn volumes all healthy (see Pre-checks below)
+- [ ] Patch files present: `all-storage.yaml`, `all-miroir.yaml`, `controlplane-storage.yaml` in `talos/{desk8s,rack8s}/patches/`
+- [ ] Talos USB image ready (factory image URL in `patches/all-install-image.yaml`)
+- [ ] BIOS/UEFI can boot from USB first
+- [ ] Cluster healthy: `kubectl get nodes` — all `Ready`
+- [ ] rack8s: every node confirmed to have an NVMe disk — the disk selectors require `disk.transport == "nvme"` and provisioning fails on nodes without one
+- [ ] Anything irreplaceable on the nodes is backed up — **both disks are wiped**
 
 ---
 
 ## Pre-checks (run before each node)
 
 ```bash
-# Set cluster context (desk8s or rack8s)
 CLUSTER="desk8s"  # or "rack8s"
 
 # 1. All Kubernetes nodes Ready
 kubectl --context admin@${CLUSTER} get nodes
 
-# 2. All Longhorn volumes healthy — output must be EMPTY
-kubectl --context admin@${CLUSTER} -n longhorn-system get volumes.longhorn.io -o json | \
-  jq -r '.items[] | select(.status.robustness != "healthy") | .metadata.name'
+# 2. Control-plane nodes only: etcd health — all 3 members must be healthy
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
 
-# 3. All Longhorn nodes Ready — output must be EMPTY
-kubectl --context admin@${CLUSTER} -n longhorn-system get nodes.longhorn.io -o json | \
-  jq -r '.items[] | select(.status.conditions[] | select(.type == "Ready" and .status != "True")) | .metadata.name'
-
-# 4. For control plane nodes: etcd health
-talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ip> etcd status
+# 3. Target node has both disks (run against the node, or in maintenance mode)
+talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
 ```
 
 **Do not proceed if any check fails.**
@@ -49,7 +64,7 @@ talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ip> etcd st
 
 ## Worker Node Procedure
 
-Use `desk8s-w5` (172.16.35.9) as the example. Substitute node name and IP for others.
+Example: `desk8s-w5` (172.16.35.9). Substitute node name, IP and patch directory.
 
 ### Step 1: Cordon and drain
 
@@ -58,10 +73,7 @@ CLUSTER="desk8s"
 NODE="desk8s-w5"
 NODE_IP="172.16.35.9"
 
-# Cordon — stops new pods from scheduling
 kubectl --context admin@${CLUSTER} cordon ${NODE}
-
-# Drain — evict all pods (DaemonSet pods are ignored automatically)
 kubectl --context admin@${CLUSTER} drain ${NODE} \
   --ignore-daemonsets \
   --delete-emptydir-data \
@@ -74,40 +86,27 @@ kubectl --context admin@${CLUSTER} drain ${NODE} \
 kubectl --context admin@${CLUSTER} delete node ${NODE}
 ```
 
-### Step 3: Remove from Longhorn
+### Step 3: Boot into maintenance mode
 
-This ensures Longhorn creates a fresh node object when the node rejoins, rather than trying to reuse the old disk configuration.
+1. Insert the Talos USB into the node
+2. Power on / reboot, enter the BIOS/UEFI boot menu, select USB
+3. Wait for maintenance mode to load; note the DHCP-assigned IP shown on screen
 
-```bash
-kubectl --context admin@${CLUSTER} -n longhorn-system delete node.longhorn.io ${NODE}
-```
-
-### Step 4: Boot into maintenance mode
-
-1. Insert Talos USB into the node
-2. Power on / reboot the node
-3. Enter BIOS/UEFI boot menu (usually F12, F10, or DEL during POST)
-4. Select USB as boot device
-5. Wait for Talos maintenance mode to load (console shows `talosctl` instructions)
-6. Note the DHCP-assigned IP address shown on screen (or check UniFi controller)
-
-### Step 5: Wipe disks
+### Step 4: Wipe disks
 
 ```bash
-# Replace MAINT_IP with the maintenance mode IP from step 4
-MAINT_IP="192.168.1.x"  # DHCP address in maintenance mode
+MAINT_IP="192.168.1.x"  # DHCP address from step 3
 
-# List disks to confirm device names
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
 
-# Wipe NVMe (destroys old Longhorn partition)
+# NVMe: removes the old Longhorn r-longhorn partition / previous layout
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
 
-# Wipe eMMC (removes old Talos installation)
+# eMMC: fresh install — the installer recreates the boot partitions
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/mmcblk0 --wait
 ```
 
-### Step 6: Apply new machine config
+### Step 5: Apply machine config
 
 ```bash
 cd talos/${CLUSTER}
@@ -116,105 +115,75 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   --file worker.yaml \
   -p @patches/all.yaml \
   -p @patches/all-install-image.yaml \
-  -p @patches/all-ephemeral-size.yaml \
+  -p @patches/all-storage.yaml \
+  -p @patches/all-miroir.yaml \
   -p @patches/all-network.yaml \
   -p @patches/all-resolver.yaml \
-  -p @patches/all-longhorn.yaml \
   -p @patches/all-spegel.yaml \
   -p @patches/w5/hostname.yaml \
   -p @patches/w5/linkaliasconfig.yaml \
   -p @patches/w5/linkconfig.yaml
 ```
 
-**Note:** Replace `w5` with the correct node directory (`w4`, `c01`, etc.) and adjust the patch list for control plane nodes (see below).
-
-### Step 7: Reboot and verify boot from NVMe
+### Step 6: Reboot
 
 ```bash
-# Reboot the node — remove USB before it boots
+# Remove the USB before the node boots
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
 
-# Wait for node to come back (uses static IP from config)
-# Watch for it to join Kubernetes:
 kubectl --context admin@${CLUSTER} get nodes -w
 ```
 
-### Step 8: Verify node health
+### Step 7: Verify the storage layout
 
 ```bash
-# Node should show Ready
+T="talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP}"
+
+# Boot disk must still be the eMMC
+$T get systemdisk
+
+# System volumes must be on the NVMe with the expected sizes
+$T get discoveredvolumes
+
+# Partition labels — expect r-miroir plus the system volume partitions on the NVMe
+$T ls /dev/disk/by-partlabel/
+
 kubectl --context admin@${CLUSTER} get nodes ${NODE}
-
-# Verify boot disk is NVMe
-talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} get systemdisk
-
-# Verify EPHEMERAL is ~200GB on NVMe
-talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} get discoveredvolumes | grep -E 'EPHEMERAL|nvme'
-
-# Verify Longhorn node recreated with new disk
-kubectl --context admin@${CLUSTER} -n longhorn-system get node.longhorn.io ${NODE} -o yaml | grep -A5 diskStatus
 ```
 
-### Step 9: Wait for Longhorn replica rebuild
-
-```bash
-# Watch replicas being rebuilt on this node
-kubectl --context admin@${CLUSTER} -n longhorn-system get replicas.longhorn.io -w
-
-# Verify all volumes return to healthy — output must be EMPTY
-kubectl --context admin@${CLUSTER} -n longhorn-system get volumes.longhorn.io -o json | \
-  jq -r '.items[] | select(.status.robustness != "healthy") | .metadata.name'
-```
-
-**Do not proceed to the next node until all volumes are healthy.**
+**First node only (desk8s-w5):** verify sizes and labels exactly match the overview table before migrating any other node. If `r-miroir` took the wrong amount of space (provisioning-order interaction between the fixed-size system volumes and the `grow: true` raw volume), stop here, wipe both disks, adjust `minSize`/`maxSize` in the patches, and retry on this node only.
 
 ---
 
 ## Control Plane Node Procedure
 
-Use `desk8s-c1` (172.16.35.5) as the example. **Extra steps compared to workers:**
+Example: `desk8s-c1` (172.16.35.5). Extra steps compared to workers:
 
 ### Step 1: Cordon and drain
 
-```bash
-CLUSTER="desk8s"
-NODE="desk8s-c1"
-NODE_IP="172.16.35.5"
+Same as the worker procedure.
 
-kubectl --context admin@${CLUSTER} cordon ${NODE}
-kubectl --context admin@${CLUSTER} drain ${NODE} \
-  --ignore-daemonsets \
-  --delete-emptydir-data \
-  --timeout=120s
-```
+### Step 2: Remove the etcd member BEFORE wiping
 
-### Step 2: Remove etcd member
-
-**Critical:** Remove the etcd member BEFORE wiping the node. etcd quorum requires 2/3 members healthy.
+etcd quorum requires 2/3 healthy members.
 
 ```bash
-# Verify etcd health first — all 3 members must be healthy
+# Verify all 3 members healthy first
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes 172.16.35.5,172.16.35.6,172.16.35.7 etcd status
 
-# Remove this node's etcd member
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} etcd remove-member
 
-# Verify etcd still has quorum (2 members remaining)
+# Verify quorum with the 2 remaining members
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes 172.16.35.6,172.16.35.7 etcd status
 ```
 
-### Step 3: Remove from Kubernetes and Longhorn
+### Step 3: Remove from Kubernetes
 
-```bash
-kubectl --context admin@${CLUSTER} delete node ${NODE}
-kubectl --context admin@${CLUSTER} -n longhorn-system delete node.longhorn.io ${NODE}
-```
+Same as the worker procedure.
 
-### Step 4-5: Boot maintenance mode and wipe disks
+### Steps 4–5: Maintenance mode, wipe disks, apply config
 
-Same as worker procedure (steps 4-5 above).
-
-### Step 6: Apply new machine config (control plane)
+Same as the worker procedure, with the control-plane patch list:
 
 ```bash
 cd talos/${CLUSTER}
@@ -223,35 +192,25 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   --file controlplane.yaml \
   -p @patches/all.yaml \
   -p @patches/all-install-image.yaml \
-  -p @patches/all-ephemeral-size.yaml \
+  -p @patches/all-storage.yaml \
+  -p @patches/all-miroir.yaml \
   -p @patches/all-network.yaml \
   -p @patches/all-resolver.yaml \
-  -p @patches/all-longhorn.yaml \
   -p @patches/all-spegel.yaml \
   -p @patches/all-tuppr.yaml \
   -p @patches/controlplane.yaml \
+  -p @patches/controlplane-storage.yaml \
   -p @patches/c1/hostname.yaml \
   -p @patches/c1/linkaliasconfig.yaml \
   -p @patches/c1/linkconfig.yaml
 ```
 
-**Note:** Control plane nodes include additional patches: `all-tuppr.yaml`, `controlplane.yaml`, and use the `c1`/`c2`/`c3` node directories.
+### Step 6: Reboot and verify
 
-### Step 7: Reboot and verify
-
-```bash
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
-
-# Watch for node to join
-kubectl --context admin@${CLUSTER} get nodes -w
-
-# Verify etcd member automatically rejoined (3 members again)
-talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes 172.16.35.5,172.16.35.6,172.16.35.7 etcd status
-```
-
-### Step 8-9: Verify health and Longhorn rebuild
-
-Same as worker procedure (steps 8-9 above). Additionally verify etcd has 3 healthy members before proceeding to the next CP node.
+- Node joins Kubernetes: `kubectl --context admin@${CLUSTER} get nodes -w`
+- etcd member automatically rejoined — verify 3 healthy members **before** proceeding to the next CP node:
+  `talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status`
+- `ETCD` volume (10 GiB) present on the NVMe in `get discoveredvolumes`
 
 ---
 
@@ -281,21 +240,23 @@ Same as worker procedure (steps 8-9 above). Additionally verify etcd has 3 healt
 | rack8s-w08 | 172.16.30.18 | worker | `w08/` |
 | rack8s-w09 | 172.16.30.19 | worker | `w09/` |
 
+(The 10th rack8s blade runs Home Assistant OS directly and is not part of the cluster.)
+
 ---
 
 ## Recommended Migration Order
 
-### desk8s (5 nodes)
+### desk8s
 
 ```
-1. desk8s-w5   (worker)
+1. desk8s-w5   (worker) — validate the layout on this node first
 2. desk8s-w4   (worker)
 3. desk8s-c3   (control-plane)
 4. desk8s-c2   (control-plane)
 5. desk8s-c1   (control-plane)
 ```
 
-### rack8s (9 nodes)
+### rack8s
 
 ```
 1. rack8s-w09   (worker)
@@ -313,35 +274,22 @@ Same as worker procedure (steps 8-9 above). Additionally verify etcd has 3 healt
 
 ## Rollback
 
-If a node fails to rejoin or Longhorn replicas don't rebuild:
-
 1. **Do not proceed to other nodes.** Fix the current node first.
-2. Boot from USB again, verify disk partition layout:
+2. Boot from USB again and inspect the layout:
    ```bash
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get discoveredvolumes
+   talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} ls /dev/disk/by-partlabel/
    ```
-3. If partitions are wrong, wipe and reapply config.
-4. If the node joins but Longhorn doesn't recognize the disk, check:
-   ```bash
-   kubectl --context admin@${CLUSTER} -n longhorn-system get node.longhorn.io ${NODE} -o yaml
-   ```
-   The `diskStatus` should show the `r-longhorn` partition. If missing, delete the Longhorn node object and let it recreate.
-5. If etcd doesn't rejoin on a CP node, check:
-   ```bash
-   talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP} etcd status
-   ```
-   The member should appear automatically. If not, the node may need `talosctl etcd add-member`.
+3. Volume backing and sizes **cannot be changed in place** — if the partitions are wrong, wipe both disks and reapply the config.
+4. If etcd does not rejoin on a CP node: check `talosctl ... etcd status`; the member may need `talosctl etcd add-member`.
 
 ---
 
-## Post-Migration Cleanup
+## Post-Migration
 
-After all nodes are migrated:
-
-- [ ] Verify all nodes boot from NVMe: `talosctl get systemdisk` on each node
-- [ ] Verify EPHEMERAL is ~200 GB on all nodes
-- [ ] Verify Longhorn disks are ~1.8 TB on all nodes
-- [ ] Verify etcd performance improved (apply latency should drop from 150-415ms to <10ms)
-- [ ] Remove eMMC from BIOS boot order (optional)
-- [ ] Physically remove or repurpose eMMC modules (optional)
+- [ ] Every node: `get systemdisk` shows `/dev/mmcblk0`; `EPHEMERAL` (≤ 100 GiB), `CRI` (150 GiB) and `r-miroir` (~1.5 TiB) on the NVMe; CP nodes additionally `ETCD` (10 GiB)
+- [ ] etcd apply latency improved (was 150–415 ms on eMMC; expect < 10 ms on NVMe)
+- [ ] Install Miroir next — requires a factory image with the `siderolabs/drbd` extension, kernel modules `drbd` (`usermode_helper=disabled`) and `drbd_transport_tcp`, and kubelet `shutdownGracePeriod: 120s` / `shutdownGracePeriodCriticalPods: 60s` — see https://miroir.home-operations.com/requirements/
+- [ ] MiroirNode pool: `lvmthin` with `device: /dev/disk/by-partlabel/r-miroir`
+- [ ] Keep the eMMC in the BIOS boot order as a fallback
