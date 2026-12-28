@@ -34,6 +34,50 @@ Longhorn has been uninstalled and Miroir is not yet installed, so there are **no
 
 ---
 
+## desk8s: Shared Backplane Power (Super6C)
+
+The 5 desk8s nodes share the Super6C backplane power, and the nRPIBOOT jumper / USB cabling can only be changed with the board powered off. **Every node reprovision therefore causes full-cluster power cycles.** rack8s nodes are powered independently and follow the standard procedure below.
+
+### Safety rules
+
+1. **Never cut board power while any node is running.** Gracefully shut down every running node first and wait until they are unreachable:
+   ```bash
+   talosctl --talosconfig talos/desk8s/talosconfig --nodes <ip> shutdown
+   ```
+   Unclean power cuts corrupt XFS filesystems and etcd WAL files — the desk8s NVMe already shows 78 unsafe shutdowns; do not add to that counter.
+2. **Take an etcd snapshot before every control-plane window**, stored off-cluster (on the Mac), only while quorum is healthy:
+   ```bash
+   talosctl --talosconfig talos/desk8s/talosconfig --nodes <cp-ip> etcd snapshot ./etcd-backup-$(date +%Y%m%d-%H%M%S).db
+   ```
+3. **One node out at a time.** For CP nodes: `etcd remove-member` first, and never start the next CP window until `etcd status` shows 3 healthy members again.
+4. **Checkpoint after every board power-on** before doing anything else:
+   ```bash
+   kubectl --context admin@desk8s get nodes                                              # expected nodes Ready
+   talosctl --talosconfig talos/desk8s/talosconfig --nodes <cp-ips> etcd status          # quorum intact
+   ```
+5. **Drain the target first** and confirm the remaining 4 nodes (4× 8 GB RAM) can carry the workloads.
+
+### Per-node window (two board power cycles)
+
+A board power-on with the nRPIBOOT jumper fitted on *only* the target slot leaves the target in USB boot mode while the other nodes boot normally and rejoin — so the cluster stays available on the remaining nodes during the slow imaging step.
+
+| Phase | Runbook steps | Board power | Cluster state |
+|-------|---------------|-------------|---------------|
+| A — prep | Steps 1–2 (CP: etcd snapshot + `etcd remove-member`) | on | full (5 nodes) |
+| B — power cycle #1 | shut down other nodes → board off → jumper ON target → board on → checkpoint | off→on | brief full outage, then 4 nodes |
+| C — imaging | Steps 3–4 (rpiboot, zero + flash eMMC, ~15–25 min) | on | 4 nodes |
+| D — power cycle #2 | shut down running nodes → board off → jumper OFF → board on → checkpoint | off→on | brief full outage, then 4 nodes + target in maintenance |
+| E — provision | Steps 6–9 (NVMe wipe, apply-config, target reboot, verify) | on | 4 nodes → 5 nodes |
+
+Notes:
+
+- Step 8's `talosctl reboot --nodes ${MAINT_IP}` is a **soft reboot of the target only** — no board power cycle is needed after apply-config.
+- CP windows are the fragile ones: during them etcd runs with 2 members, so both remaining CPs must come up cleanly at every power-on. Take the snapshot, watch the checkpoints, and run CP windows back-to-back.
+- If some nodes fail to boot after a power-on, suspect the PSU/boot storm or module seating first — never re-image a node that merely failed to boot.
+- Expected outage profile per node: two brief full outages (the power-off→boot transitions, a few minutes each); the cluster runs on 4 nodes during imaging and provisioning.
+
+---
+
 ## Prerequisites
 
 - [ ] Patch files present: `all-storage.yaml`, `all-miroir.yaml`, `controlplane-storage.yaml` in `talos/{desk8s,rack8s}/patches/`
@@ -68,6 +112,8 @@ talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
 ---
 
 ## Worker Node Procedure
+
+> **desk8s (Super6C shared backplane):** read the "desk8s: Shared Backplane Power" section above first — Steps 3–5 involve two full-board power cycles, and board power must never be cut while nodes are running.
 
 Example: `desk8s-w5` (172.16.35.9). Substitute node name, IP and patch directory.
 
