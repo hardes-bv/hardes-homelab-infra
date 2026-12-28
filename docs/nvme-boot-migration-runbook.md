@@ -24,19 +24,24 @@ Patches (in `talos/{desk8s,rack8s}/patches/`):
 
 These replace the `all-ephemeral-size.yaml` / `all-longhorn.yaml` patches referenced by the previous version of this runbook, which were never created.
 
+**Maintenance mode via usbboot (no USB stick):** these CM4 nodes have no USB boot option in the firmware boot menu. Instead, each node is put into USB device-boot mode (nRPIBOOT) and attached to the Mac, where `rpiboot` ([raspberrypi/usbboot](https://github.com/raspberrypi/usbboot)) exposes the eMMC — and on CM4 with the `mass-storage-gadget64` payload, usually the NVMe as well — as USB mass-storage disk(s). The eMMC is zeroed and flashed with the Talos base image **from the Mac**; after a standalone reboot the node boots Talos from the eMMC into maintenance mode, where the remaining steps (NVMe wipe, `apply-config`) run **over the LAN**. While attached via usbboot the CM4 runs no OS, so no `talosctl`/`kubectl` command works until the standalone reboot.
+
 > **Permanence warning:** Talos honors volume configuration only when a volume is first provisioned. Backing (directory vs. dedicated partition) and sizes cannot be changed afterwards without wiping and reinstalling the node. **Validate the layout on one worker (desk8s-w5) before migrating any other node.**
 
 Longhorn has been uninstalled and Miroir is not yet installed, so there are **no storage replica rebuilds** during this migration.
 
-**Time per node:** ~20–40 minutes. **Order:** workers first, then control-plane nodes one at a time — never two CP nodes simultaneously.
+**Time per node:** ~30–60 minutes, including ~15–25 minutes of usbboot imaging over the CM4's USB 2.0 port. **Order:** workers first, then control-plane nodes one at a time — never two CP nodes simultaneously.
 
 ---
 
 ## Prerequisites
 
 - [ ] Patch files present: `all-storage.yaml`, `all-miroir.yaml`, `controlplane-storage.yaml` in `talos/{desk8s,rack8s}/patches/`
-- [ ] Talos USB image ready (factory image URL in `patches/all-install-image.yaml`)
-- [ ] BIOS/UEFI can boot from USB first
+- [ ] On the Mac: `brew install rpiboot`
+- [ ] On the Mac: Talos base image downloaded — `metal-arm64.raw.xz` (same factory URL as the cluster README "First Boot" section and `patches/all-install-image.yaml`)
+- [ ] nRPIBOOT jumper/switch accessible on the carrier board (puts the CM4 in USB device-boot mode)
+- [ ] Mac on the same LAN as the nodes — `talosctl` runs over the LAN once the node boots standalone
+- [ ] Node connected to the LAN — it gets a DHCP address in maintenance mode
 - [ ] Cluster healthy: `kubectl get nodes` — all `Ready`
 - [ ] rack8s: every node confirmed to have an NVMe disk — the disk selectors require `disk.transport == "nvme"` and provisioning fails on nodes without one
 - [ ] Anything irreplaceable on the nodes is backed up — **both disks are wiped**
@@ -54,7 +59,7 @@ kubectl --context admin@${CLUSTER} get nodes
 # 2. Control-plane nodes only: etcd health — all 3 members must be healthy
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
 
-# 3. Target node has both disks (run against the node, or in maintenance mode)
+# 3. Target node has both disks (run against the running node, before starting)
 talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
 ```
 
@@ -86,27 +91,70 @@ kubectl --context admin@${CLUSTER} drain ${NODE} \
 kubectl --context admin@${CLUSTER} delete node ${NODE}
 ```
 
-### Step 3: Boot into maintenance mode
-
-1. Insert the Talos USB into the node
-2. Power on / reboot, enter the BIOS/UEFI boot menu, select USB
-3. Wait for maintenance mode to load; note the DHCP-assigned IP shown on screen
-
-### Step 4: Wipe disks
+### Step 3: Expose the disks via usbboot (on the Mac)
 
 ```bash
-MAINT_IP="192.168.1.x"  # DHCP address from step 3
+# 1. Power the node off, assert nRPIBOOT (USB-boot jumper/switch on the carrier),
+#    connect the node to the Mac via USB, then power the node on.
 
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
+# 2. On the Mac, boot the mass-storage gadget:
+sudo rpiboot -d "$(brew --prefix rpiboot)/share/rpiboot/mass-storage-gadget64"
+# (plain `sudo rpiboot` also works — it defaults to the installed gadget payload)
 
-# NVMe: removes the old Longhorn r-longhorn partition / previous layout
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
-
-# eMMC: fresh install — the installer recreates the boot partitions
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/mmcblk0 --wait
+# 3. The eMMC appears as a USB disk; on CM4 the NVMe usually appears as a second one.
+#    If macOS asks to initialize a disk, click "Ignore".
+diskutil list
+# Identify by size and "external, physical": eMMC = 16 or 31 GB, NVMe = 2 TB.
+# Triple-check the identifier before any dd — writing to the wrong disk destroys data on the Mac.
 ```
 
-### Step 5: Apply machine config
+### Step 4: Zero and flash the eMMC (on the Mac)
+
+```bash
+# From `diskutil list`, note the eMMC identifier, e.g. /dev/disk4.
+# The raw device node for dd is the same number with "rdisk": /dev/rdisk4.
+DISK=/dev/disk4      # <-- replace with the eMMC identifier from diskutil list
+RDISK=/dev/rdisk4    # <-- same number, rdisk variant
+
+diskutil unmountDisk ${DISK} 2>/dev/null || true
+
+# Zero the eMMC. This replaces the old maintenance-mode eMMC wipe, which is impossible
+# once the node boots from the eMMC — and all-install-image.yaml has wipe: false,
+# so stale partitions from the previous install must be gone before apply-config.
+# ~10 min for 16 GB, ~20 min for 31 GB over the CM4's USB 2.0. Press Ctrl-T for progress.
+sudo dd if=/dev/zero of=${RDISK} bs=16m
+
+# Flash the Talos base image
+xz -dc ~/Downloads/metal-arm64.raw.xz | sudo dd of=${RDISK} bs=16m
+
+diskutil eject ${DISK}
+```
+
+**Do NOT zero the NVMe from the Mac.** At USB 2.0 speeds a full 2 TB zero takes ~18 hours. The NVMe is wiped from maintenance mode in Step 6 (fast discard). If the NVMe appeared as a USB disk on the Mac, leave it untouched.
+
+### Step 5: Boot standalone into maintenance mode
+
+1. Power the node off, release nRPIBOOT, disconnect the USB cable.
+2. Power the node on, connected to the LAN.
+3. The node boots Talos from the freshly flashed eMMC into **maintenance mode** (no machine config yet). Note the DHCP-assigned IP from the console or the UniFi controller.
+
+```bash
+MAINT_IP="192.168.1.x"  # DHCP address from this step
+```
+
+### Step 6: Wipe the NVMe from maintenance mode
+
+```bash
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
+
+# Removes the old Longhorn r-longhorn partition / previous layout.
+# Fast (uses discard) — unlike a USB 2.0 zero from the Mac.
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
+```
+
+The eMMC needs no wipe here — it was zeroed and flashed from the Mac in Step 4.
+
+### Step 7: Apply machine config
 
 ```bash
 cd talos/${CLUSTER}
@@ -125,16 +173,15 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/w5/linkconfig.yaml
 ```
 
-### Step 6: Reboot
+### Step 8: Reboot
 
 ```bash
-# Remove the USB before the node boots
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
 
 kubectl --context admin@${CLUSTER} get nodes -w
 ```
 
-### Step 7: Verify the storage layout
+### Step 9: Verify the storage layout
 
 ```bash
 T="talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes ${NODE_IP}"
@@ -151,7 +198,7 @@ $T ls /dev/disk/by-partlabel/
 kubectl --context admin@${CLUSTER} get nodes ${NODE}
 ```
 
-**First node only (desk8s-w5):** verify sizes and labels exactly match the overview table before migrating any other node. If `r-miroir` took the wrong amount of space (provisioning-order interaction between the fixed-size system volumes and the `grow: true` raw volume), stop here, wipe both disks, adjust `minSize`/`maxSize` in the patches, and retry on this node only.
+**First node only (desk8s-w5):** verify sizes and labels exactly match the overview table before migrating any other node. If `r-miroir` took the wrong amount of space (provisioning-order interaction between the fixed-size system volumes and the `grow: true` raw volume), stop here, repeat Steps 3–6, adjust `minSize`/`maxSize` in the patches, and retry on this node only.
 
 ---
 
@@ -181,9 +228,9 @@ talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes 172.16.35.6,172.16.3
 
 Same as the worker procedure.
 
-### Steps 4–5: Maintenance mode, wipe disks, apply config
+### Steps 4–8: usbboot imaging, maintenance boot, NVMe wipe, apply config, reboot
 
-Same as the worker procedure, with the control-plane patch list:
+Same as worker Steps 3–8, with the control-plane patch list in the apply-config step:
 
 ```bash
 cd talos/${CLUSTER}
@@ -205,12 +252,13 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/c1/linkconfig.yaml
 ```
 
-### Step 6: Reboot and verify
+### Step 9: Verify
 
 - Node joins Kubernetes: `kubectl --context admin@${CLUSTER} get nodes -w`
 - etcd member automatically rejoined — verify 3 healthy members **before** proceeding to the next CP node:
   `talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status`
 - `ETCD` volume (10 GiB) present on the NVMe in `get discoveredvolumes`
+- Storage layout checks as in worker Step 9
 
 ---
 
@@ -275,13 +323,13 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
 ## Rollback
 
 1. **Do not proceed to other nodes.** Fix the current node first.
-2. Boot from USB again and inspect the layout:
+2. Get back into maintenance mode by repeating worker Steps 3–5 (usbboot expose, zero + flash the eMMC from the Mac, standalone boot). Then inspect the layout:
    ```bash
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get discoveredvolumes
    talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} ls /dev/disk/by-partlabel/
    ```
-3. Volume backing and sizes **cannot be changed in place** — if the partitions are wrong, wipe both disks and reapply the config.
+3. Volume backing and sizes **cannot be changed in place** — if the partitions are wrong, wipe again (eMMC from the Mac as in Step 4, NVMe from maintenance mode as in Step 6) and reapply the config.
 4. If etcd does not rejoin on a CP node: check `talosctl ... etcd status`; the member may need `talosctl etcd add-member`.
 
 ---
