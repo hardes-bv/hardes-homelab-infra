@@ -191,7 +191,7 @@ talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
 
 # Removes the old Longhorn r-longhorn partition / previous layout.
 # Fast (uses discard) — unlike a USB 2.0 zero from the Mac.
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk nvme0n1
 ```
 
 The eMMC needs no wipe here — it was zeroed and flashed from the Mac in Step 7.
@@ -441,7 +441,7 @@ Safe now — the target is in maintenance mode and not running Kubernetes. Never
 ```bash
 talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
 
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait
+talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk nvme0n1
 ```
 
 The target's NVMe is back in its own blade now. Fast (uses discard). The eMMC needed no wipe — it was zeroed and flashed in Step 5.
@@ -548,7 +548,7 @@ The DEV worker's CM4 has been parked since Preparation; its window comes **last*
 1. Insert the parked DEV CM4 into the DEV blade (blade powered off).
 2. Flash its eMMC exactly as in worker Steps 4–5 (USB switch to Type-C, hold `nRPIBOOT` while connecting USB-C, `rpiboot`, zero + flash from the Mac). The 2 TB disk via USB is now **this node's own NVMe** — still do not zero it from the Mac; it is wiped in step 4 below.
 3. Unplug USB-C, set the switch back to USB-A, power on the DEV blade → maintenance mode; note `MAINT_IP`.
-4. Wipe this node's NVMe from maintenance mode: `talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk /dev/nvme0n1 --wait`. (Its Node object was already deleted in Preparation — skip the delete step.)
+4. Wipe this node's NVMe from maintenance mode: `talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk nvme0n1`. (Its Node object was already deleted in Preparation — skip the delete step.)
 5. Apply machine config with the DEV worker's own patch list (worker Steps 10 pattern, its node patch directory).
 6. Soft reboot (`talosctl --nodes ${MAINT_IP} reboot`), verify the layout as in worker Step 12, and confirm `kubectl --context admin@rack8s get nodes` shows **9 nodes Ready**. rack8s migration complete.
 
