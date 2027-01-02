@@ -39,8 +39,8 @@ targets:
       files:
         - talos/desk8s/patches/all-install-image.yaml
         - talos/desk8s/README.adoc
-      matchpattern: 'f8a903f101ce10f686476024898734bb6b36353cc4d41f348514db9004ec0a9d([\/:])v\d*\.\d*\.\d*'
-      replacepattern: 'f8a903f101ce10f686476024898734bb6b36353cc4d41f348514db9004ec0a9d${1}{{ source "latestVersion" }}'
+      matchpattern: '98507a632d7b5e9d0203e40a0f688d26a3e9c2b9f3043c628a0c69e576ee953c([\/:])v\d*\.\d*\.\d*'
+      replacepattern: '98507a632d7b5e9d0203e40a0f688d26a3e9c2b9f3043c628a0c69e576ee953c${1}{{ source "latestVersion" }}'
 
 actions:
   default:

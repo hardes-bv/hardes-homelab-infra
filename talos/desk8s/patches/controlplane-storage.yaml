@@ -1,0 +1,12 @@
+---
+# Dedicated ETCD partition (/var/lib/etcd) on NVMe — control-plane nodes only.
+# Guarantees etcd always has its own space, isolated from image pulls and logs
+# filling EPHEMERAL (the cascade seen in docs/longhorn-upgrade-report.md).
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: ETCD
+provisioning:
+  diskSelector:
+    match: disk.transport == "nvme" && !system_disk
+  minSize: 10GiB
+  maxSize: 10GiB

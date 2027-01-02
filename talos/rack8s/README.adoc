@@ -17,13 +17,13 @@ Use the following disk image for Raspberry Pi Series:
 
 Disk Image:
 
-    https://factory.talos.dev/image/f8a903f101ce10f686476024898734bb6b36353cc4d41f348514db9004ec0a9d/v1.14.8/metal-arm64.raw.xz
+    https://factory.talos.dev/image/98507a632d7b5e9d0203e40a0f688d26a3e9c2b9f3043c628a0c69e576ee953c/v1.14.8/metal-arm64.raw.xz
 
 === Upgrading Talos Linux
 
 To upgrade Talos Linux on the machine, use the following command:
 
-    talosctl upgrade -n 172.16.30.[11-19] --image factory.talos.dev/metal-installer/f8a903f101ce10f686476024898734bb6b36353cc4d41f348514db9004ec0a9d:v1.14.8
+    talosctl upgrade -n 172.16.30.[11-19] --image factory.talos.dev/metal-installer/98507a632d7b5e9d0203e40a0f688d26a3e9c2b9f3043c628a0c69e576ee953c:v1.14.8
 
 The full upgrade command can be found in the https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos#talosctl-upgrade[official Talos documentation].
 
@@ -34,6 +34,8 @@ https://docs.siderolabs.com/kubernetes-guides/advanced-guides/upgrading-kubernet
 Below contains the respective commands to apply the initial config to each of the nodes.
 DHCP assigned IP addresses can be found in the Ubiquiti Unifi Controller portal.
 
+NOTE: The patch lists below include the NVMe storage layout (`all-storage.yaml`, `all-miroir.yaml`, and `controlplane-storage.yaml` on control-plane nodes): boot partitions stay on the eMMC while EPHEMERAL, CRI, ETCD and the raw `r-miroir` partition are provisioned on the NVMe. Volume backing and sizes are fixed at first provisioning — see `../../docs/nvme-boot-migration-runbook.md` before reinstalling any node.
+
 === RPi1 - Control Plane Node
 
 [source,shell]
@@ -42,11 +44,14 @@ talosctl apply-config -n 172.16.30.11 \
     --file controlplane.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
     -p @patches/all-tuppr.yaml \
     -p @patches/controlplane.yaml \
+    -p @patches/controlplane-storage.yaml \
     -p @patches/c01/hostname.yaml \
     -p @patches/c01/linkaliasconfig.yaml \
     -p @patches/c01/linkconfig.yaml
@@ -60,11 +65,14 @@ talosctl apply-config -n 172.16.30.12 \
     --file controlplane.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
     -p @patches/all-tuppr.yaml \
     -p @patches/controlplane.yaml \
+    -p @patches/controlplane-storage.yaml \
     -p @patches/c02/hostname.yaml \
     -p @patches/c02/linkaliasconfig.yaml \
     -p @patches/c02/linkconfig.yaml
@@ -78,11 +86,14 @@ talosctl apply-config -n 172.16.30.13 \
     --file controlplane.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
     -p @patches/all-tuppr.yaml \
     -p @patches/controlplane.yaml \
+    -p @patches/controlplane-storage.yaml \
     -p @patches/c03/hostname.yaml \
     -p @patches/c03/linkaliasconfig.yaml \
     -p @patches/c03/linkconfig.yaml
@@ -96,6 +107,8 @@ talosctl apply-config -n 172.16.30.14 \
     --file worker.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
@@ -112,6 +125,8 @@ talosctl apply-config -n 172.16.30.15 \
     --file worker.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
@@ -128,6 +143,8 @@ talosctl apply-config -n 172.16.30.16 \
     --file worker.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
@@ -144,6 +161,8 @@ talosctl apply-config -n 172.16.30.17 \
     --file worker.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
@@ -160,6 +179,8 @@ talosctl apply-config -n 172.16.30.18 \
     --file worker.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \
@@ -176,6 +197,8 @@ talosctl apply-config -n 172.16.30.19 \
     --file worker.yaml \
     -p @patches/all.yaml \
     -p @patches/all-install-image.yaml \
+    -p @patches/all-storage.yaml \
+    -p @patches/all-miroir.yaml \
     -p @patches/all-network.yaml \
     -p @patches/all-resolver.yaml \
     -p @patches/all-spegel.yaml \

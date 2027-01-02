@@ -1,0 +1,15 @@
+---
+# Raw partition backing the Miroir CSI LVM-thin pool.
+# The name must NOT start with "r-": Talos adds that prefix automatically when labeling
+# the partition, so name "miroir" becomes /dev/disk/by-partlabel/r-miroir — the device
+# path Miroir's quickstart expects.
+# grow: true takes all NVMe space remaining after the fixed-size system volumes
+# (EPHEMERAL 100 GiB, CRI 150 GiB, ETCD 10 GiB on control-plane) — roughly 1.5 TiB.
+apiVersion: v1alpha1
+kind: RawVolumeConfig
+name: miroir
+provisioning:
+  diskSelector:
+    match: disk.transport == "nvme" && !system_disk
+  minSize: 1TiB
+  grow: true
