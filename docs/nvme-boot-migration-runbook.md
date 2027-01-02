@@ -57,7 +57,7 @@ kubectl --context admin@${CLUSTER} get nodes
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
 
 # 3. Target node has both disks (run against the running node, before starting)
-talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
 ```
 
 **Do not proceed if any check fails.**
@@ -216,11 +216,14 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/w5/linkconfig.yaml
 ```
 
-#### Step 11: Wait for the automatic reboot
+#### Step 11: Verify the apply, then wait for the install-driven reboot
 
-Applying the config in maintenance mode triggers the install, and the node **reboots automatically** when the install completes (default apply mode `auto`) — no manual reboot command is needed. (`talosctl reboot` has no `--insecure` flag, so it cannot reach a maintenance-mode node anyway.)
+The apply prints `Applied configuration without a reboot` — that is expected and not a problem: the default apply mode `auto` never reboots the node by itself, it applies the config live. Two things happen next, both worth checking:
 
-Wait for the target to return on its **static IP** `${NODE_IP}` (from the LinkConfig patches), then watch it join:
+1. **The network config takes effect immediately.** New-style `LinkAliasConfig`/`LinkConfig` documents disable the default DHCP operators, so the node drops `${MAINT_IP}` and should answer on its **static IP** `${NODE_IP}` within seconds — before any reboot. Verify with `ping ${NODE_IP}`. If the node is dark on **both** IPs, the link config did not match the hardware: the MAC in the node's `linkaliasconfig.yaml` patch does not match the actual NIC (compare it with the MAC that held the `${MAINT_IP}` lease in the UniFi controller). Fix the patch and re-apply — no reboot will ever come.
+2. **The install requests the reboot itself, but only on success.** The reboot is triggered by the install controller after a *successful* install — with `installer.image` set in `all-install-image.yaml` and `rebootAfterInstall` unset, a completed install reboots the node — not by the apply mode. If the node went dark in step 1, the installer cannot pull its image, the install fails, and the node never reboots. (`talosctl reboot` has no `--insecure` flag, so it cannot reach a maintenance-mode node anyway.)
+
+Once the node returns on its **static IP** `${NODE_IP}` (from the LinkConfig patches), watch it join:
 
 ```bash
 kubectl --context admin@${CLUSTER} get nodes -w
@@ -318,6 +321,12 @@ Therefore every flashing session works like this: the target CM4 module is **phy
 
 Flashing mechanics on the DEV blade (per ComputeBlade docs): set the USB switch to the **USB Type-C** position, start `rpiboot` on the Mac, then **hold the `nRPIBOOT` button** while connecting the USB-C cable — the device reconnects several times and finally appears as a USB disk. After imaging: unplug USB-C, set the switch back to **USB-A**, and power on.
 
+**CM4 handling safety (learned the hard way):** the CM4 board-to-board connectors (Hirose DF40, 0.4 mm pitch) are easily damaged by misaligned or powered insertion — burnt/displaced pins interrupt the PCIe high-speed lanes, which presents as `brcm-pcie: link down` / missing `nvme0n1` while eMMC, power and network keep working (eMMC is on-module). Rules for every CM4 move in this runbook:
+1. **Blade powered off** before inserting or removing a CM4 — never mate the connectors under power.
+2. Align the module squarely and press evenly until both connectors click; **never force or insert at an angle**.
+3. **Inspect the blade's mating connector** (bent pins, debris, burnt plastic) under magnification before inserting a module — a damaged blade connector destroys the next CM4 too.
+4. If a node boots but its NVMe is missing after a CM4 move, suspect connector damage first: compare dmesg against a healthy node (`link up, 5.0 GT/s` + endpoint vs `link down`) before assuming a seating issue.
+
 ### Preparation — park the DEV-blade worker (once, at migration start)
 
 1. Identify the DEV-blade worker node (substitute its name for `rack8s-wXX` everywhere below) and confirm all 9 nodes are Ready and etcd is healthy.
@@ -353,7 +362,7 @@ kubectl --context admin@${CLUSTER} get nodes
 talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <cp-node-ips> etcd status
 
 # 3. Target node has both disks (run against the running node, before starting)
-talosctl --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
+talosctl --talosconfig talos/${CLUSTER}/talosconfig --nodes <node-ip> get disks   # expect /dev/mmcblk0 and /dev/nvme0n1
 ```
 
 **Do not proceed if any check fails.**
@@ -476,11 +485,14 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/wYY/linkconfig.yaml
 ```
 
-#### Step 11: Wait for the automatic reboot
+#### Step 11: Verify the apply, then wait for the install-driven reboot
 
-Applying the config in maintenance mode triggers the install, and the node **reboots automatically** when the install completes (default apply mode `auto`) — no manual reboot command is needed.
+The apply prints `Applied configuration without a reboot` — that is expected and not a problem: the default apply mode `auto` never reboots the node by itself, it applies the config live. Two things happen next, both worth checking:
 
-Wait for the target to return on its **static IP** `${NODE_IP}`, then watch it join:
+1. **The network config takes effect immediately.** New-style `LinkAliasConfig`/`LinkConfig` documents disable the default DHCP operators, so the node drops `${MAINT_IP}` and should answer on its **static IP** `${NODE_IP}` within seconds — before any reboot. Verify with `ping ${NODE_IP}`. If the node is dark on **both** IPs, the link config did not match the hardware: the MAC in the node's `linkaliasconfig.yaml` patch does not match the actual NIC (compare it with the MAC that held the `${MAINT_IP}` lease in the UniFi controller). Fix the patch and re-apply — no reboot will ever come.
+2. **The install requests the reboot itself, but only on success.** The reboot is triggered by the install controller after a *successful* install — with `installer.image` set in `all-install-image.yaml` and `rebootAfterInstall` unset, a completed install reboots the node — not by the apply mode. If the node went dark in step 1, the installer cannot pull its image, the install fails, and the node never reboots.
+
+Once the node returns on its **static IP** `${NODE_IP}`, watch it join:
 
 ```bash
 kubectl --context admin@${CLUSTER} get nodes -w
@@ -568,7 +580,7 @@ The DEV worker's CM4 has been parked since Preparation; its window comes **last*
    ```
    (Its Node object was already deleted in Preparation — skip the delete step.)
 5. Apply machine config with the DEV worker's own patch list (worker Steps 10 pattern, its node patch directory).
-6. The node reboots automatically once the install completes (default apply mode `auto`) — wait for it to return on its static IP, then verify the layout as in worker Step 12 and confirm `kubectl --context admin@rack8s get nodes` shows **9 nodes Ready**. rack8s migration complete.
+6. The apply prints `Applied configuration without a reboot` (expected — mode `auto` applies the config live and never reboots by itself). The node drops `${MAINT_IP}` and should answer on its static IP within seconds; the install controller then reboots it once the install completes. If it is dark on both IPs, its `linkaliasconfig.yaml` MAC does not match the actual NIC — fix the patch and re-apply. Wait for it to return on its static IP, then verify the layout as in worker Step 12 and confirm `kubectl --context admin@rack8s get nodes` shows **9 nodes Ready**. rack8s migration complete.
 
 ---
 
