@@ -66,6 +66,14 @@ spec:
           to: "@artifact/base/"
         - from: "@monorepo/kubernetes/rack8s/kube-system/cilium-network-config/**"
           to: "@artifact/rack8s/"
+    # Snapshot Controller deployment
+    - name: snapshot-controller
+      originRevision: "@monorepo"
+      copy:
+        - from: "@monorepo/kubernetes/base/kube-system/snapshot-controller/**"
+          to: "@artifact/base/"
+        - from: "@monorepo/kubernetes/rack8s/kube-system/snapshot-controller/**"
+          to: "@artifact/rack8s/"
     # Cloudnative-PG deployment
     - name: cloudnative-pg
       originRevision: "@monorepo"
