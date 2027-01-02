@@ -187,11 +187,12 @@ MAINT_IP="192.168.1.x"  # DHCP address of the target in maintenance mode
 #### Step 9: Wipe the target NVMe from maintenance mode
 
 ```bash
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
+talosctl get disks --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure
 
 # Removes the old Longhorn r-longhorn partition / previous layout.
 # Fast (uses discard) — unlike a USB 2.0 zero from the Mac.
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk nvme0n1
+# Bare device name (as shown by `get disks`); the maintenance API requires --insecure.
+talosctl wipe disk nvme0n1 --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure
 ```
 
 The eMMC needs no wipe here — it was zeroed and flashed from the Mac in Step 7.
@@ -215,15 +216,17 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/w5/linkconfig.yaml
 ```
 
-#### Step 11: Reboot the target (soft reboot only)
+#### Step 11: Wait for the automatic reboot
+
+Applying the config in maintenance mode triggers the install, and the node **reboots automatically** when the install completes (default apply mode `auto`) — no manual reboot command is needed. (`talosctl reboot` has no `--insecure` flag, so it cannot reach a maintenance-mode node anyway.)
+
+Wait for the target to return on its **static IP** `${NODE_IP}` (from the LinkConfig patches), then watch it join:
 
 ```bash
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
-
 kubectl --context admin@${CLUSTER} get nodes -w
 ```
 
-This is a **soft reboot of the target only** — no board power cycle is needed; the board stays powered and the other four nodes are unaffected.
+No board power cycle is involved — the board stays powered and the other four nodes are unaffected.
 
 #### Step 12: Verify the storage layout and cluster health
 
@@ -420,13 +423,21 @@ diskutil eject ${DISK}
 
 #### Step 7: Boot the target into maintenance mode
 
-1. Power on the target blade. It boots the freshly flashed eMMC into **maintenance mode**; note the DHCP-assigned IP (console or UniFi controller).
+1. Power on the target blade. It boots the freshly flashed eMMC into **maintenance mode**; note the DHCP-assigned IP (console or UniFi controller):
+
+   ```bash
+   MAINT_IP="192.168.1.x"  # DHCP address of the target in maintenance mode
+   ```
+
 2. **Checkpoint:** the other rack8s nodes were never powered off — verify they are all still Ready:
    `kubectl --context admin@rack8s get nodes` (7 Ready + target in maintenance).
+3. **Verify the target's NVMe is visible before continuing.** PCIe enumerates at boot, so a missing disk means a seating/placement problem — stop and reseat (CM4 connectors, M.2 SSD) rather than proceeding to the wipe in Step 9:
 
-```bash
-MAINT_IP="192.168.1.x"  # DHCP address of the target in maintenance mode
-```
+   ```bash
+   talosctl get disks -n ${MAINT_IP} -e ${MAINT_IP} -i
+   ```
+
+   Expect `nvme0n1` (~2 TB) next to `mmcblk0`. Before any wipe, confirm the disk identity with `talosctl get disks -o yaml -n ${MAINT_IP} -e ${MAINT_IP} -i` (model/serial/WWID) — it must be the **target's own SSD**, never the DEV blade's (see the section intro warning).
 
 #### Step 8: Remove the target from Kubernetes
 
@@ -439,9 +450,9 @@ Safe now — the target is in maintenance mode and not running Kubernetes. Never
 #### Step 9: Wipe the target NVMe from maintenance mode
 
 ```bash
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
+talosctl get disks --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure
 
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk nvme0n1
+talosctl wipe disk nvme0n1 --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure
 ```
 
 The target's NVMe is back in its own blade now. Fast (uses discard). The eMMC needed no wipe — it was zeroed and flashed in Step 5.
@@ -465,15 +476,17 @@ talosctl apply-config --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure \
   -p @patches/wYY/linkconfig.yaml
 ```
 
-#### Step 11: Reboot the target (soft reboot only)
+#### Step 11: Wait for the automatic reboot
+
+Applying the config in maintenance mode triggers the install, and the node **reboots automatically** when the install completes (default apply mode `auto`) — no manual reboot command is needed.
+
+Wait for the target to return on its **static IP** `${NODE_IP}`, then watch it join:
 
 ```bash
-talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} reboot
-
 kubectl --context admin@${CLUSTER} get nodes -w
 ```
 
-Individual blade — no effect on the other nodes.
+Individual blade — the other nodes are unaffected.
 
 #### Step 12: Verify the storage layout
 
@@ -548,9 +561,14 @@ The DEV worker's CM4 has been parked since Preparation; its window comes **last*
 1. Insert the parked DEV CM4 into the DEV blade (blade powered off).
 2. Flash its eMMC exactly as in worker Steps 4–5 (USB switch to Type-C, hold `nRPIBOOT` while connecting USB-C, `rpiboot`, zero + flash from the Mac). The 2 TB disk via USB is now **this node's own NVMe** — still do not zero it from the Mac; it is wiped in step 4 below.
 3. Unplug USB-C, set the switch back to USB-A, power on the DEV blade → maintenance mode; note `MAINT_IP`.
-4. Wipe this node's NVMe from maintenance mode: `talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} wipe disk nvme0n1`. (Its Node object was already deleted in Preparation — skip the delete step.)
+4. Verify the NVMe is visible and is this node's own SSD, then wipe it from maintenance mode (the maintenance API requires `--insecure`; device names are bare, as shown by `get disks`):
+   ```bash
+   talosctl get disks --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure
+   talosctl wipe disk nvme0n1 --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure
+   ```
+   (Its Node object was already deleted in Preparation — skip the delete step.)
 5. Apply machine config with the DEV worker's own patch list (worker Steps 10 pattern, its node patch directory).
-6. Soft reboot (`talosctl --nodes ${MAINT_IP} reboot`), verify the layout as in worker Step 12, and confirm `kubectl --context admin@rack8s get nodes` shows **9 nodes Ready**. rack8s migration complete.
+6. The node reboots automatically once the install completes (default apply mode `auto`) — wait for it to return on its static IP, then verify the layout as in worker Step 12 and confirm `kubectl --context admin@rack8s get nodes` shows **9 nodes Ready**. rack8s migration complete.
 
 ---
 
@@ -617,11 +635,10 @@ Substitute actual node names: every worker except `rack8s-wXX` is on a TPM blade
 2. Get back into maintenance mode by repeating the target's cluster worker procedure up to the maintenance boot:
    - **desk8s:** worker Steps 2–8 (shut down target, remove from Kubernetes, shut down remaining nodes, fit jumpers on all slots + board on, usbboot expose, zero + flash eMMC, remove all jumpers + board on → maintenance mode). Remember the checkpoint after the final board power-on (Step 8).
    - **rack8s:** Steps 2–7 (shut down target, move CM4 into the DEV blade, flash, move back, standalone boot). The DEV blade is free except during its own (last) window.
-3. Inspect the layout:
+3. Inspect the layout (maintenance mode requires `--insecure`, placed after the subcommand; `talosctl ls` has **no** `--insecure` flag, so partition labels are read via `get discoveredvolumes`, which shows `partition_label` per partition; `-o yaml` on `get disks` shows model/serial/WWID for the identity check):
    ```bash
-   talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get disks
-   talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} get discoveredvolumes
-   talosctl --nodes ${MAINT_IP} --endpoints ${MAINT_IP} ls /dev/disk/by-partlabel/
+   talosctl get disks --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure -o yaml
+   talosctl get discoveredvolumes --nodes ${MAINT_IP} --endpoints ${MAINT_IP} --insecure -o yaml
    ```
 4. Volume backing and sizes **cannot be changed in place** — if the partitions are wrong, wipe again (eMMC zeroed + flashed from the Mac, NVMe wiped from maintenance mode) and reapply the config.
 5. If etcd does not rejoin on a CP node: check `talosctl ... etcd status`; the member may need `talosctl etcd add-member`.
